@@ -1,0 +1,6 @@
+{
+  "name": "Tô Dentro do Limite",
+  "description": "Controle simples de recebimentos anuais para autônomos e nanoempreendedores acompanharem o limite da Reforma Tributária.",
+  "requestFramePermissions": ["microphone", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
