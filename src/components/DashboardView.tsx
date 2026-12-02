@@ -15,6 +15,7 @@ import {getProfessionMeta, PAYMENT_METHOD_MAP} from '../constants/professions';
 import {DEMO_OPTIONS} from '../services/demoData';
 import type {AnnualSummary, AppTab, DemoProfileKey, Receipt, UserProfile} from '../types';
 import {formatBRL, formatDateBR, formatPercentBR} from '../utils/format';
+import {ShareAppButton} from './ShareAppButton';
 import {ThermometerCard} from './ThermometerCard';
 
 interface DashboardViewProps {
@@ -272,6 +273,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <ArrowRight className="h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />
                 )}
               </button>
+
+              <ShareAppButton />
             </div>
           </section>
 
