@@ -131,7 +131,24 @@ export const ThermometerCard: React.FC<ThermometerCardProps> = ({summary}) => {
         <p className="text-sm leading-relaxed text-slate-700 sm:text-base">{projectionSentence}</p>
       </div>
 
-      <div className="mt-5 grid gap-3 sm:grid-cols-2">
+      <div className="mt-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-1 rounded-2xl border border-violet-100 bg-violet-50 p-4">
+        <div>
+          <p className="text-sm font-medium text-slate-700">
+            Recebido em {MONTH_NAMES_PT[summary.currentMonthIndex]}
+            {summary.year !== new Date().getFullYear() ? ` de ${summary.year}` : ''}
+          </p>
+          <p className="mt-1 text-2xl font-extrabold text-slate-900 tabular-nums">
+            {formatBRL(summary.currentMonthTotal)}
+          </p>
+        </div>
+        <p className="text-sm text-slate-600">
+          {summary.currentMonthCount === 0
+            ? 'Nenhum lançamento neste mês ainda'
+            : `${summary.currentMonthCount} ${summary.currentMonthCount === 1 ? 'lançamento' : 'lançamentos'}`}
+        </p>
+      </div>
+
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div className="rounded-2xl bg-[#FAF9FC] p-4">
           <p className="text-sm font-medium text-slate-600">
             {hasAppRule ? 'Quanto ainda pode contar por mês' : 'Quanto ainda cabe por mês'}

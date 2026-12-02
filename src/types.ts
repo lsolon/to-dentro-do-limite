@@ -144,6 +144,12 @@ export interface AnnualSummary {
   monthlyBudgetRemaining: number;
   remainingMonthsCount: number;
   receiptCount: number;
+  /** Mês mostrado como "este mês" (mês atual; dezembro para ano passado; janeiro para ano futuro). */
+  currentMonthIndex: number;
+  /** Recebido no mês atual (valor cheio). */
+  currentMonthTotal: number;
+  /** Quantidade de lançamentos no mês atual. */
+  currentMonthCount: number;
 }
 
 export interface TaxSimulationResult {
