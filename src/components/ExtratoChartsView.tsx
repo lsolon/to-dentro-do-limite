@@ -1,5 +1,5 @@
 import React, {useMemo, useState} from 'react';
-import {Check, Copy, Download, Pencil, Printer, Share2, Trash2} from 'lucide-react';
+import {Check, Copy, Download, Lock, Pencil, Printer, Share2, Trash2} from 'lucide-react';
 import {PAYMENT_METHOD_MAP, PAYMENT_METHODS} from '../constants/professions';
 import {
   buildAnnualCSV,
@@ -18,6 +18,8 @@ interface ExtratoChartsViewProps {
   yearReceipts: Receipt[];
   yearInvoices?: PurchaseInvoice[];
   supplierAliases?: Record<string, string>;
+  isPro?: boolean;
+  onRequestProUpgrade?: (featureLabel: string) => void;
   onEditReceipt: (receipt: Receipt) => void;
   onDeleteReceipt: (id: string) => void;
 }
@@ -28,6 +30,8 @@ export const ExtratoChartsView: React.FC<ExtratoChartsViewProps> = ({
   yearReceipts,
   yearInvoices = [],
   supplierAliases = {},
+  isPro = true,
+  onRequestProUpgrade,
   onEditReceipt,
   onDeleteReceipt,
 }) => {
@@ -126,19 +130,39 @@ export const ExtratoChartsView: React.FC<ExtratoChartsViewProps> = ({
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={handleExportCSV}
+            onClick={() => {
+              if (!isPro && onRequestProUpgrade) {
+                onRequestProUpgrade('Exportação em CSV');
+                return;
+              }
+              handleExportCSV();
+            }}
             className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-800 hover:bg-slate-50"
           >
-            <Download className="h-4 w-4 text-[#6D28D9]" aria-hidden="true" />
+            {!isPro && onRequestProUpgrade ? (
+              <Lock className="h-4 w-4 text-[#6D28D9]" aria-hidden="true" />
+            ) : (
+              <Download className="h-4 w-4 text-[#6D28D9]" aria-hidden="true" />
+            )}
             <span>CSV</span>
           </button>
 
           <button
             type="button"
-            onClick={handlePrintPDF}
+            onClick={() => {
+              if (!isPro && onRequestProUpgrade) {
+                onRequestProUpgrade('Exportação em PDF para contador');
+                return;
+              }
+              handlePrintPDF();
+            }}
             className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-800 hover:bg-slate-50"
           >
-            <Printer className="h-4 w-4 text-[#6D28D9]" aria-hidden="true" />
+            {!isPro && onRequestProUpgrade ? (
+              <Lock className="h-4 w-4 text-[#6D28D9]" aria-hidden="true" />
+            ) : (
+              <Printer className="h-4 w-4 text-[#6D28D9]" aria-hidden="true" />
+            )}
             <span>Imprimir / PDF</span>
           </button>
 

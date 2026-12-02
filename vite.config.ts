@@ -16,7 +16,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: [],
         manifest: {
           id: BASE,
           name: 'Tô Dentro do Limite',
@@ -29,6 +29,7 @@ export default defineConfig(() => {
           lang: 'pt-BR',
           start_url: BASE,
           scope: BASE,
+          prefer_related_applications: false,
           icons: [
             {
               src: 'pwa-192x192.png',
@@ -54,6 +55,7 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           navigateFallback: 'index.html',
+          globIgnores: ['assets/aistudio/**'],
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
@@ -88,7 +90,7 @@ export default defineConfig(() => {
         },
         devOptions: {
           enabled: true,
-          type: 'module',
+          type: 'classic',
         },
       }),
       {

@@ -4,6 +4,11 @@ import {PAYMENT_METHODS} from '../constants/professions';
 import {AiServiceError, DAILY_LIMIT_MESSAGE, parseReceiptWithGemini} from '../services/ai';
 import type {PaymentMethod, Receipt} from '../types';
 import {getTodayISO} from '../utils/format';
+import {
+  extractSpeechSessionTranscript,
+  mergeBaseAndSpeechTranscript,
+  type SpeechResultListLike,
+} from '../utils/speech';
 
 interface ReceiptModalProps {
   isOpen: boolean;
@@ -15,11 +20,13 @@ interface ReceiptModalProps {
 
 interface SpeechRecognitionInstance {
   lang: string;
+  continuous?: boolean;
   interimResults: boolean;
   maxAlternatives: number;
   start: () => void;
   stop: () => void;
-  onresult: ((event: {results: ArrayLike<ArrayLike<{transcript: string}>>}) => void) | null;
+  abort?: () => void;
+  onresult: ((event: {results: SpeechResultListLike}) => void) | null;
   onerror: ((event: {error: string}) => void) | null;
   onend: (() => void) | null;
 }
@@ -44,10 +51,34 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const [formError, setFormError] = useState('');
 
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const voiceBaseTextRef = useRef('');
+  const committedFinalRef = useRef(false);
+  const pendingInterimRef = useRef('');
   const amountInputRef = useRef<HTMLInputElement | null>(null);
 
+  const stopActiveRecognition = () => {
+    const active = recognitionRef.current;
+    if (!active) return;
+    active.onresult = null;
+    active.onerror = null;
+    active.onend = null;
+    recognitionRef.current = null;
+    try {
+      active.stop();
+    } catch {
+      try {
+        active.abort?.();
+      } catch {
+        // ignore
+      }
+    }
+  };
+
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      stopActiveRecognition();
+      return;
+    }
     if (editingReceipt) {
       setAmountStr(String(editingReceipt.amount).replace('.', ','));
       setDate(editingReceipt.date);
@@ -65,17 +96,14 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     setAiFeedback(null);
     setFormError('');
     setIsListening(false);
+    voiceBaseTextRef.current = '';
+    committedFinalRef.current = false;
+    pendingInterimRef.current = '';
   }, [isOpen, editingReceipt, professionServices]);
 
   useEffect(() => {
     return () => {
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.stop();
-        } catch {
-          // ignore
-        }
-      }
+      stopActiveRecognition();
     };
   }, []);
 
@@ -87,10 +115,16 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
   const handleToggleVoice = () => {
     if (isListening && recognitionRef.current) {
-      recognitionRef.current.stop();
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        stopActiveRecognition();
+      }
       setIsListening(false);
       return;
     }
+
+    stopActiveRecognition();
 
     const SpeechCtor = (
       window as unknown as {
@@ -114,16 +148,26 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
     const recognition = new SpeechCtor();
     recognition.lang = 'pt-BR';
+    recognition.continuous = false;
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;
 
+    voiceBaseTextRef.current = aiText;
+    committedFinalRef.current = false;
+    pendingInterimRef.current = '';
+
     recognition.onresult = (event) => {
-      const transcript = event.results?.[0]?.[0]?.transcript ?? '';
-      if (transcript) {
-        setAiText((prev) => (prev ? `${prev} ${transcript}` : transcript));
+      const {finalTranscript, interimTranscript} = extractSpeechSessionTranscript(event.results);
+      if (finalTranscript) {
+        committedFinalRef.current = true;
+        pendingInterimRef.current = '';
+        setAiText(mergeBaseAndSpeechTranscript(voiceBaseTextRef.current, finalTranscript));
+      } else if (interimTranscript) {
+        pendingInterimRef.current = interimTranscript;
       }
     };
     recognition.onerror = () => {
+      stopActiveRecognition();
       setIsListening(false);
       setAiFeedback({
         type: 'error',
@@ -131,13 +175,31 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
       });
     };
     recognition.onend = () => {
+      if (!committedFinalRef.current && pendingInterimRef.current) {
+        setAiText(mergeBaseAndSpeechTranscript(voiceBaseTextRef.current, pendingInterimRef.current));
+      }
+      recognition.onresult = null;
+      recognition.onerror = null;
+      recognition.onend = null;
+      if (recognitionRef.current === recognition) {
+        recognitionRef.current = null;
+      }
       setIsListening(false);
     };
 
     recognitionRef.current = recognition;
     setAiFeedback(null);
     setIsListening(true);
-    recognition.start();
+    try {
+      recognition.start();
+    } catch {
+      stopActiveRecognition();
+      setIsListening(false);
+      setAiFeedback({
+        type: 'error',
+        text: 'Não consegui iniciar o microfone. Verifique a permissão ou digite no campo acima.',
+      });
+    }
   };
 
   const handleParseWithAI = async () => {

@@ -42,6 +42,11 @@ const FAQ_ITEMS: FaqItem[] = [
     answer:
       'A foto ajuda a organizar, mas o que vale é a nota eletrônica registrada na SEFAZ. Por isso o app guarda a chave e o link de consulta. Só notas no seu CPF/CNPJ contam para crédito, e só para quem passou do limite.',
   },
+  {
+    question: 'O que o app sabe sobre mim?',
+    answer:
+      'Seus recebimentos e notas ficam só na sua conta. As notas mostram seu CPF; ninguém além de você vê esses dados. Para melhorar o app, registramos apenas seu e-mail, a data de cadastro e quantas vezes você acessa.',
+  },
 ];
 
 export const LearnView: React.FC = () => {

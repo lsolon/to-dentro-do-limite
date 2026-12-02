@@ -1,4 +1,11 @@
-import type {AppSettings, PaymentMethod, ProfessionId, ProfessionMeta, PurchaseCategory} from '../types';
+import type {
+  AppSettings,
+  IrpfMensalThreshold,
+  PaymentMethod,
+  ProfessionId,
+  ProfessionMeta,
+  PurchaseCategory,
+} from '../types';
 
 export const PROFESSIONS: ProfessionMeta[] = [
   {
@@ -51,6 +58,17 @@ export const PROFESSIONS: ProfessionMeta[] = [
   },
 ];
 
+export const PROFESSION_MATERIAL_ICONS: Record<ProfessionId, string> = {
+  diarista: 'cleaning_services',
+  manicure: 'spa',
+  cabeleireira: 'content_cut',
+  professor: 'menu_book',
+  costureira: 'checkroom',
+  personal: 'fitness_center',
+  motorista: 'directions_car',
+  outra: 'work',
+};
+
 export function getProfessionMeta(id: ProfessionId): ProfessionMeta {
   return PROFESSIONS.find((p) => p.id === id) ?? PROFESSIONS[PROFESSIONS.length - 1];
 }
@@ -99,9 +117,14 @@ export const DEFAULT_LIMITES_MEI: Record<string, number> = {
   '2028': 140000,
 };
 
+export const DEFAULT_IRPF_MENSAL: Record<string, IrpfMensalThreshold> = {
+  '2026': {isencaoAte: 5000, reducaoAte: 7350},
+};
+
 export const DEFAULT_SETTINGS: AppSettings = {
   referenceYear: 2026,
   limitesMEI: {...DEFAULT_LIMITES_MEI},
+  irpfMensal: {...DEFAULT_IRPF_MENSAL},
   cbsIbsRatePercent: 26.5,
   meiDasMonthly: 75.9,
   monthlyCreditPurchasesDefault: 0,

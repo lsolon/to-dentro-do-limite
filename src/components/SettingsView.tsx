@@ -6,24 +6,38 @@ import {
   Download,
   Loader2,
   LogOut,
+  Moon,
   Plus,
   RotateCcw,
   Shield,
+  Sun,
   Trash2,
   Upload,
 } from 'lucide-react';
-import {DEFAULT_LIMITES_MEI, DEFAULT_SETTINGS, PROFESSIONS} from '../constants/professions';
+import {
+  DEFAULT_IRPF_MENSAL,
+  DEFAULT_LIMITES_MEI,
+  DEFAULT_SETTINGS,
+  PROFESSIONS,
+} from '../constants/professions';
 import {requestBrowserNotificationPermission} from '../services/notifications';
 import {exportBackupJSON, parseBackupJSON} from '../services/storage';
-import type {AppData, AppSettings, ProfessionId, UserProfile} from '../types';
+import type {AppData, AppSettings, ProfessionId, RegimeOption, UserProfile} from '../types';
+import {getActiveRegimesForProfile} from '../utils/calculations';
 import {formatBRL} from '../utils/format';
+import {usePlano} from '../contexts/PlanoContext';
+import {AdminPlanSegmentedControl} from './AdminPlanViewSwitcher';
 import {PWAInstallButton} from './PWAInstallButton';
+import {SubscriptionSection} from './SubscriptionSection';
 
 interface SettingsViewProps {
   data: AppData;
   userEmail?: string;
   pendingSyncCount?: number;
   hasLegacyLocalData?: boolean;
+  variant?: 'free' | 'pro';
+  darkMode?: boolean;
+  onToggleDarkMode?: () => void;
   onUpdateProfile: (profile: UserProfile) => void;
   onUpdateSettings: (settings: AppSettings) => void;
   onRestoreBackup: (data: AppData) => void;
@@ -38,6 +52,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   userEmail,
   pendingSyncCount = 0,
   hasLegacyLocalData = false,
+  variant = 'free',
+  darkMode = false,
+  onToggleDarkMode,
   onUpdateProfile,
   onUpdateSettings,
   onRestoreBackup,
@@ -57,7 +74,66 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [accountError, setAccountError] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const {isAdmin, planoReal, planoVisualizado, resetPlanoVisualizado} = usePlano();
   const sortedYears = Object.keys(settings.limitesMEI).sort();
+  const irpfTable =
+    settings.irpfMensal && Object.keys(settings.irpfMensal).length > 0
+      ? settings.irpfMensal
+      : DEFAULT_IRPF_MENSAL;
+  const sortedIrpfYears = Object.keys(irpfTable).sort();
+  const activeRegimes = getActiveRegimesForProfile(profile);
+
+  const handleToggleRegime = (reg: RegimeOption) => {
+    const exists = activeRegimes.includes(reg);
+    let nextRegimes: RegimeOption[];
+    if (exists) {
+      if (activeRegimes.length <= 1) {
+        setStatusMessage('Mantenha pelo menos um regime selecionado.');
+        return;
+      }
+      nextRegimes = activeRegimes.filter((r) => r !== reg);
+    } else {
+      const order: RegimeOption[] = ['nano', 'mei', 'pf'];
+      nextRegimes = order.filter((r) => r === reg || activeRegimes.includes(r));
+    }
+
+    const nextIsMEI =
+      nextRegimes.includes('mei') && !nextRegimes.includes('nano')
+        ? true
+        : nextRegimes.includes('nano') && !nextRegimes.includes('mei')
+          ? false
+          : profile.isMEI;
+
+    onUpdateProfile({
+      ...profile,
+      isMEI: nextIsMEI,
+      regimes: nextRegimes,
+    });
+  };
+
+  const handleIrpfChange = (
+    yearKey: string,
+    field: 'isencaoAte' | 'reducaoAte',
+    valueStr: string
+  ) => {
+    const num = Number(valueStr);
+    if (!Number.isFinite(num) || num < 0) return;
+    const current = irpfTable[yearKey] ?? {isencaoAte: 5000, reducaoAte: 7350};
+    const nextRow = {
+      ...current,
+      [field]: num,
+    };
+    if (nextRow.reducaoAte < nextRow.isencaoAte) {
+      nextRow.reducaoAte = nextRow.isencaoAte;
+    }
+    onUpdateSettings({
+      ...settings,
+      irpfMensal: {
+        ...irpfTable,
+        [yearKey]: nextRow,
+      },
+    });
+  };
 
   const handleLimitChange = (yearKey: string, valueStr: string) => {
     const num = Number(valueStr);
@@ -139,6 +215,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     onUpdateSettings({
       ...settings,
       limitesMEI: {...DEFAULT_LIMITES_MEI},
+      irpfMensal: {...DEFAULT_IRPF_MENSAL},
       cbsIbsRatePercent: DEFAULT_SETTINGS.cbsIbsRatePercent,
       meiDasMonthly: DEFAULT_SETTINGS.meiDasMonthly,
     });
@@ -163,6 +240,94 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         >
           {statusMessage}
         </div>
+      )}
+
+      {/* Assinatura */}
+      <SubscriptionSection variant={variant} />
+
+      {/* Administrador (no mobile, dentro de Ajustes) */}
+      {isAdmin && (
+        <section
+          aria-labelledby="admin-view-as-heading"
+          className={
+            variant === 'pro'
+              ? 'md:hidden rounded-2xl border border-[var(--pro-border)] bg-[var(--pro-card)] p-5'
+              : 'md:hidden rounded-3xl border border-[#E9E5F2] bg-white p-5 shadow-sm'
+          }
+        >
+          <div className="flex items-center gap-2">
+            <Shield className="h-5 w-5 text-[#6D28D9]" aria-hidden="true" />
+            <h2
+              id="admin-view-as-heading"
+              className={
+                variant === 'pro'
+                  ? 'font-pro-display text-lg font-bold text-[var(--pro-text)]'
+                  : 'text-lg font-extrabold text-slate-900'
+              }
+            >
+              Administrador
+            </h2>
+          </div>
+
+          <p
+            className={`mt-1 text-sm ${
+              variant === 'pro' ? 'text-[var(--pro-text-muted)]' : 'text-slate-600'
+            }`}
+          >
+            Alterne a visualização entre o plano Pro e o plano Grátis sem alterar sua assinatura no
+            banco.
+          </p>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <AdminPlanSegmentedControl variant={variant} />
+            {planoVisualizado !== planoReal && (
+              <button
+                type="button"
+                onClick={resetPlanoVisualizado}
+                className={
+                  variant === 'pro'
+                    ? 'min-h-[38px] rounded-xl border border-[var(--pro-border)] bg-[var(--pro-surface-1)] px-3 text-xs font-semibold text-[var(--pro-text)]'
+                    : 'min-h-[38px] rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700'
+                }
+              >
+                Voltar ao real
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Aparência (claro/escuro no Pro) */}
+      {variant === 'pro' && onToggleDarkMode && (
+        <section className="rounded-2xl border border-[var(--pro-border)] bg-[var(--pro-card)] p-6">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              {darkMode ? (
+                <Moon className="mt-0.5 h-5 w-5 text-[#6D28D9]" aria-hidden="true" />
+              ) : (
+                <Sun className="mt-0.5 h-5 w-5 text-[#6D28D9]" aria-hidden="true" />
+              )}
+              <div>
+                <h2 className="font-pro-display text-lg font-bold text-[var(--pro-text)]">
+                  Aparência
+                </h2>
+                <p className="text-sm text-[var(--pro-text-muted)]">
+                  Escolha entre o tema claro ou escuro no aplicativo.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={darkMode}
+              onClick={onToggleDarkMode}
+              className="pro-transition min-h-[42px] rounded-xl border border-[var(--pro-border)] bg-[var(--pro-surface-1)] px-4 text-sm font-semibold text-[var(--pro-text)] hover:bg-[var(--pro-surface-2)]"
+            >
+              {darkMode ? 'Tema escuro ativo' : 'Tema claro ativo'}
+            </button>
+          </div>
+        </section>
       )}
 
       {/* Perfil */}
@@ -224,6 +389,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           >
             {profile.isMEI ? 'Sim, MEI' : 'Não, Nano'}
           </button>
+        </div>
+
+        <div className="mt-4 rounded-2xl bg-[#FAF9FC] p-4">
+          <p className="text-base font-bold text-slate-900">Regimes acompanhados no Início</p>
+          <p className="text-sm text-slate-600">
+            Marque os regimes que você quer acompanhar nas abas do painel Pro.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2.5">
+            {(
+              [
+                {id: 'nano', label: 'Nanoempreendedor'},
+                {id: 'mei', label: 'MEI'},
+                {id: 'pf', label: 'Pessoa Física (Carnê-Leão)'},
+              ] as Array<{id: RegimeOption; label: string}>
+            ).map((opt) => {
+              const checked = activeRegimes.includes(opt.id);
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={checked}
+                  onClick={() => handleToggleRegime(opt.id)}
+                  className={`min-h-[42px] rounded-xl border px-3.5 py-2 text-sm font-bold transition-colors ${
+                    checked
+                      ? 'border-[#6D28D9] bg-[#6D28D9] text-white'
+                      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 
@@ -338,6 +537,64 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <span>Adicionar ano</span>
           </button>
         </form>
+
+        {/* Faixas mensais editáveis do Carnê-Leão (IRPF mensal) */}
+        <div className="mt-6 border-t border-[#E9E5F2] pt-5">
+          <h3 className="text-base font-extrabold text-slate-900">
+            Faixa mensal do Carnê-Leão (Pessoa Física)
+          </h3>
+          <p className="mt-0.5 text-sm text-slate-600">
+            Valores de referência mensal para isenção e redução gradual do IRPF.
+          </p>
+
+          <div className="mt-3 space-y-3">
+            {sortedIrpfYears.map((yearKey) => {
+              const row = irpfTable[yearKey] ?? {isencaoAte: 5000, reducaoAte: 7350};
+              return (
+                <div
+                  key={`irpf-${yearKey}`}
+                  className="grid gap-3 rounded-2xl bg-[#FAF9FC] p-4 sm:grid-cols-3 sm:items-center"
+                >
+                  <div className="text-base font-extrabold text-slate-900">Ano {yearKey}</div>
+                  <div>
+                    <label
+                      htmlFor={`irpf-isento-${yearKey}`}
+                      className="block text-xs font-bold text-slate-600"
+                    >
+                      Isento até (R$/mês)
+                    </label>
+                    <input
+                      id={`irpf-isento-${yearKey}`}
+                      type="number"
+                      min={0}
+                      step={50}
+                      value={row.isencaoAte}
+                      onChange={(e) => handleIrpfChange(yearKey, 'isencaoAte', e.target.value)}
+                      className="mt-1 min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 text-base font-bold text-slate-900 font-mono-nums"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor={`irpf-reducao-${yearKey}`}
+                      className="block text-xs font-bold text-slate-600"
+                    >
+                      Redução até (R$/mês)
+                    </label>
+                    <input
+                      id={`irpf-reducao-${yearKey}`}
+                      type="number"
+                      min={0}
+                      step={50}
+                      value={row.reducaoAte}
+                      onChange={(e) => handleIrpfChange(yearKey, 'reducaoAte', e.target.value)}
+                      className="mt-1 min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 text-base font-bold text-slate-900 font-mono-nums"
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </section>
 
       {/* Parâmetros de imposto editáveis */}
@@ -450,7 +707,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </button>
           </div>
 
-          <PWAInstallButton variant="card" />
+          <PWAInstallButton variant="card" theme={variant} />
         </div>
       </section>
 

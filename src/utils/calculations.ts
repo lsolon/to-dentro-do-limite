@@ -1,10 +1,12 @@
-import {PAYMENT_METHODS} from '../constants/professions';
+import {DEFAULT_IRPF_MENSAL, PAYMENT_METHODS} from '../constants/professions';
 import type {
   AnnualSummary,
   AppSettings,
+  IrpfMensalThreshold,
   LimitStatus,
   PaymentMethod,
   Receipt,
+  RegimeOption,
   TaxSimulationResult,
   UserProfile,
 } from '../types';
@@ -262,3 +264,425 @@ export function calculateTaxSimulator(
     cbsIbsEffectivePercent,
   };
 }
+
+export type PfTaxBand = 'isenta' | 'reducao' | 'normal';
+
+export interface ProRegimeSummary {
+  regime: RegimeOption;
+  year: number;
+  currentMonthIndex: number;
+  isTransport25Percent: boolean;
+  periodLabel: string;
+  totalGrossYear: number;
+  totalPeriod: number;
+  activeLimit: number;
+  remaining: number;
+  exceededBy: number;
+  percentage: number;
+  status: LimitStatus;
+  monthlyTotals: number[];
+  monthlyGrossTotals: number[];
+  recent3MonthAverage: number;
+  monthlyBudgetRemaining: number;
+  projectedExceedMonthIndex: number | null;
+  alreadyExceededMonthIndex: number | null;
+  pfThresholds: IrpfMensalThreshold;
+  pfBand: PfTaxBand;
+  pfBandLabel: 'Faixa isenta' | 'Faixa de redução' | 'Acima da faixa';
+  receiptCount: number;
+}
+
+export type RelatorioRegimeFilter = 'todos' | 'mei' | 'nano' | 'pf';
+
+export interface RelatorioCompetenciaRow {
+  monthIndex: number;
+  competenciaLabel: string;
+  shortLabel: string;
+  regimeLabel: string;
+  receiptCount: number;
+  statusLabel: 'Dentro do limite' | 'Acima da média';
+  total: number;
+  isOpenMonth: boolean;
+}
+
+export interface RelatoriosData {
+  year: number;
+  totalAccumulated: number;
+  activeLimit: number;
+  limitPercentage: number;
+  totalPFYear: number;
+  last6MonthAverage: number;
+  receiptCount: number;
+  safeMonthlyAverage: number;
+  paceStatusLabel: 'Ritmo seguro' | 'Acima do ritmo';
+  paceIsSafe: boolean;
+  rows: RelatorioCompetenciaRow[];
+}
+
+const SHORT_MONTHS_PT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+const FULL_MONTHS_PT = [
+  'Janeiro',
+  'Fevereiro',
+  'Março',
+  'Abril',
+  'Maio',
+  'Junho',
+  'Julho',
+  'Agosto',
+  'Setembro',
+  'Outubro',
+  'Novembro',
+  'Dezembro',
+];
+
+export function isTransportDriverOrCourier(
+  profile: Pick<UserProfile, 'profession' | 'customProfession'>
+): boolean {
+  if (profile.profession === 'motorista') return true;
+  if (profile.profession === 'outra' && profile.customProfession) {
+    return /(motorista|entregador|entregadora|motoboy|uber|99|ifood)/i.test(profile.customProfession);
+  }
+  return false;
+}
+
+export function getActiveRegimesForProfile(
+  profile: Pick<UserProfile, 'isMEI' | 'regimes'>
+): RegimeOption[] {
+  const order: RegimeOption[] = ['nano', 'mei', 'pf'];
+  if (Array.isArray(profile.regimes) && profile.regimes.length > 0) {
+    const valid = order.filter((r) => profile.regimes!.includes(r));
+    if (valid.length > 0) return valid;
+  }
+  return profile.isMEI ? ['mei'] : ['nano'];
+}
+
+export function formatRegimesLabel(regimes: RegimeOption[]): string {
+  const names: Record<RegimeOption, string> = {
+    nano: 'Nanoempreendedor',
+    mei: 'MEI',
+    pf: 'Pessoa Física',
+  };
+  const labels = regimes.map((r) => names[r]);
+  if (labels.length === 0) return 'Nanoempreendedor';
+  if (labels.length === 1) return labels[0];
+  if (labels.length === 2) return `${labels[0]} e ${labels[1]}`;
+  return `${labels.slice(0, -1).join(', ')} e ${labels[labels.length - 1]}`;
+}
+
+export function getIrpfThresholdsForYear(
+  irpfMensal: Record<string, IrpfMensalThreshold> | undefined,
+  year: number
+): IrpfMensalThreshold {
+  const table = irpfMensal && Object.keys(irpfMensal).length > 0 ? irpfMensal : DEFAULT_IRPF_MENSAL;
+  const exact = table[String(year)];
+  if (exact && exact.isencaoAte > 0 && exact.reducaoAte >= exact.isencaoAte) {
+    return exact;
+  }
+  const years = Object.keys(table)
+    .map(Number)
+    .filter((y) => Number.isFinite(y))
+    .sort((a, b) => a - b);
+  const earlier = years.filter((y) => y <= year);
+  if (earlier.length > 0) {
+    return table[String(earlier[earlier.length - 1])];
+  }
+  return table[String(years[0])] ?? {isencaoAte: 5000, reducaoAte: 7350};
+}
+
+export function calculateProRegimeSummary(
+  receipts: Receipt[],
+  settings: AppSettings,
+  profile: Pick<UserProfile, 'isMEI' | 'profession' | 'customProfession'>,
+  regime: RegimeOption,
+  referenceDate: Date = new Date()
+): ProRegimeSummary {
+  const year = settings.referenceYear;
+  const yearReceipts = filterReceiptsByYear(receipts, year);
+  const pfThresholds = getIrpfThresholdsForYear(settings.irpfMensal, year);
+  const isTransport25Percent = regime === 'nano' && isTransportDriverOrCourier(profile);
+  const factor = isTransport25Percent ? 0.25 : 1;
+
+  const monthlyGrossTotals = Array.from({length: 12}, () => 0);
+  const monthlyTotals = Array.from({length: 12}, () => 0);
+
+  let latestReceiptMonthIndex = -1;
+  for (const r of yearReceipts) {
+    const amount = Number.isFinite(r.amount) && r.amount > 0 ? r.amount : 0;
+    const monthIdx = parseReceiptMonthIndex(r.date);
+    if (monthIdx >= 0) {
+      monthlyGrossTotals[monthIdx] += amount;
+      monthlyTotals[monthIdx] += amount * factor;
+      if (monthIdx > latestReceiptMonthIndex) {
+        latestReceiptMonthIndex = monthIdx;
+      }
+    }
+  }
+
+  const totalGrossYear = monthlyGrossTotals.reduce((acc, v) => acc + v, 0);
+  const refYearCurrent = referenceDate.getFullYear();
+  const currentMonthIndex =
+    year === refYearCurrent ? referenceDate.getMonth() : year < refYearCurrent ? 11 : 0;
+
+  if (regime === 'pf') {
+    const monthAmount = monthlyGrossTotals[currentMonthIndex] ?? 0;
+    const activeLimit = pfThresholds.isencaoAte;
+    const percentage = activeLimit > 0 ? (monthAmount / activeLimit) * 100 : 0;
+    const remaining = Math.max(0, activeLimit - monthAmount);
+    const exceededBy = Math.max(0, monthAmount - activeLimit);
+
+    let pfBand: PfTaxBand = 'isenta';
+    let pfBandLabel: ProRegimeSummary['pfBandLabel'] = 'Faixa isenta';
+    let status: LimitStatus = 'safe';
+
+    if (monthAmount > pfThresholds.reducaoAte) {
+      pfBand = 'normal';
+      pfBandLabel = 'Acima da faixa';
+      status = 'danger';
+    } else if (monthAmount > pfThresholds.isencaoAte) {
+      pfBand = 'reducao';
+      pfBandLabel = 'Faixa de redução';
+      status = 'warning';
+    } else if (percentage >= 70) {
+      status = 'warning';
+    }
+
+    const recent3MonthAverage = calculateRecent3MonthAverage(
+      monthlyGrossTotals,
+      currentMonthIndex,
+      latestReceiptMonthIndex
+    );
+
+    return {
+      regime,
+      year,
+      currentMonthIndex,
+      isTransport25Percent: false,
+      periodLabel: `${FULL_MONTHS_PT[currentMonthIndex]} de ${year}`,
+      totalGrossYear,
+      totalPeriod: monthAmount,
+      activeLimit,
+      remaining,
+      exceededBy,
+      percentage,
+      status,
+      monthlyTotals: monthlyGrossTotals,
+      monthlyGrossTotals,
+      recent3MonthAverage,
+      monthlyBudgetRemaining: remaining,
+      projectedExceedMonthIndex: null,
+      alreadyExceededMonthIndex: monthAmount > activeLimit ? currentMonthIndex : null,
+      pfThresholds,
+      pfBand,
+      pfBandLabel,
+      receiptCount: yearReceipts.filter((r) => parseReceiptMonthIndex(r.date) === currentMonthIndex).length,
+    };
+  }
+
+  const meiLimit = getMEILimitForYear(settings.limitesMEI, year);
+  const activeLimit = regime === 'mei' ? meiLimit : meiLimit / 2;
+
+  let running = 0;
+  let alreadyExceededMonthIndex: number | null = null;
+  for (let m = 0; m < 12; m++) {
+    running += monthlyTotals[m];
+    if (alreadyExceededMonthIndex === null && running > activeLimit) {
+      alreadyExceededMonthIndex = m;
+    }
+  }
+
+  const totalPeriod = running;
+  const remaining = Math.max(0, activeLimit - totalPeriod);
+  const exceededBy = Math.max(0, totalPeriod - activeLimit);
+  const percentage = activeLimit > 0 ? (totalPeriod / activeLimit) * 100 : 0;
+  const status = getLimitStatus(percentage);
+
+  const recent3MonthAverage = calculateRecent3MonthAverage(
+    monthlyTotals,
+    currentMonthIndex,
+    latestReceiptMonthIndex
+  );
+
+  let projectedExceedMonthIndex: number | null = alreadyExceededMonthIndex;
+  if (projectedExceedMonthIndex === null && recent3MonthAverage > 0) {
+    const baseMonth =
+      latestReceiptMonthIndex >= 0
+        ? Math.max(currentMonthIndex, latestReceiptMonthIndex)
+        : currentMonthIndex;
+    let simTotal = totalPeriod;
+    for (let m = baseMonth + 1; m < 12; m++) {
+      simTotal += recent3MonthAverage;
+      if (simTotal > activeLimit) {
+        projectedExceedMonthIndex = m;
+        break;
+      }
+    }
+  }
+
+  const anchorMonth =
+    latestReceiptMonthIndex >= 0
+      ? year === refYearCurrent
+        ? Math.min(currentMonthIndex, latestReceiptMonthIndex)
+        : latestReceiptMonthIndex
+      : currentMonthIndex;
+  const remainingMonthsCount =
+    year === refYearCurrent
+      ? Math.max(1, 12 - currentMonthIndex)
+      : Math.max(1, 12 - Math.max(0, anchorMonth));
+  const monthlyBudgetRemaining = remaining / remainingMonthsCount;
+
+  return {
+    regime,
+    year,
+    currentMonthIndex,
+    isTransport25Percent,
+    periodLabel: String(year),
+    totalGrossYear,
+    totalPeriod,
+    activeLimit,
+    remaining,
+    exceededBy,
+    percentage,
+    status,
+    monthlyTotals,
+    monthlyGrossTotals,
+    recent3MonthAverage,
+    monthlyBudgetRemaining,
+    projectedExceedMonthIndex,
+    alreadyExceededMonthIndex,
+    pfThresholds,
+    pfBand: 'isenta',
+    pfBandLabel: 'Faixa isenta',
+    receiptCount: yearReceipts.length,
+  };
+}
+
+export function buildRelatoriosData(
+  receipts: Receipt[],
+  settings: AppSettings,
+  profile: Pick<UserProfile, 'isMEI' | 'profession' | 'customProfession' | 'regimes'>,
+  filterRegime: RelatorioRegimeFilter,
+  startMonthIdx: number,
+  endMonthIdx: number,
+  referenceDate: Date = new Date()
+): RelatoriosData {
+  const year = settings.referenceYear;
+  const yearReceipts = filterReceiptsByYear(receipts, year);
+  const activeRegimes = getActiveRegimesForProfile(profile);
+  const meiLimit = getMEILimitForYear(settings.limitesMEI, year);
+  const nanoLimit = meiLimit / 2;
+  const pfThresholds = getIrpfThresholdsForYear(settings.irpfMensal, year);
+
+  const primaryLimit =
+    filterRegime === 'nano'
+      ? nanoLimit
+      : filterRegime === 'mei'
+        ? meiLimit
+        : filterRegime === 'pf'
+          ? pfThresholds.isencaoAte * 12
+          : activeRegimes.includes('mei')
+            ? meiLimit
+            : activeRegimes.includes('nano')
+              ? nanoLimit
+              : pfThresholds.isencaoAte * 12;
+
+  const isTransport25 =
+    (filterRegime === 'nano' || (filterRegime === 'todos' && !activeRegimes.includes('mei') && activeRegimes.includes('nano'))) &&
+    isTransportDriverOrCourier(profile);
+  const factor = isTransport25 ? 0.25 : 1;
+
+  const monthlyTotals = Array.from({length: 12}, () => 0);
+  const monthlyCounts = Array.from({length: 12}, () => 0);
+
+  for (const r of yearReceipts) {
+    const mIdx = parseReceiptMonthIndex(r.date);
+    if (mIdx < 0) continue;
+    const amount = Number.isFinite(r.amount) && r.amount > 0 ? r.amount : 0;
+    monthlyTotals[mIdx] += amount * factor;
+    monthlyCounts[mIdx] += 1;
+  }
+
+  const safeStart = Math.max(0, Math.min(11, startMonthIdx));
+  const safeEnd = Math.max(safeStart, Math.min(11, endMonthIdx));
+
+  const safeMonthlyAverage = primaryLimit / 12;
+  const refYearCurrent = referenceDate.getFullYear();
+  const currentMonthIdx = year === refYearCurrent ? referenceDate.getMonth() : -1;
+
+  const regimeLabelText =
+    filterRegime === 'pf'
+      ? 'Pessoa Física (Carnê-Leão)'
+      : filterRegime === 'mei'
+        ? 'MEI'
+        : filterRegime === 'nano'
+          ? 'Nanoempreendedor'
+          : formatRegimesLabel(activeRegimes);
+
+  const rows: RelatorioCompetenciaRow[] = [];
+  let totalAccumulated = 0;
+  let totalReceiptsFiltered = 0;
+
+  for (let m = safeStart; m <= safeEnd; m++) {
+    const val = monthlyTotals[m];
+    const count = monthlyCounts[m];
+    totalAccumulated += val;
+    totalReceiptsFiltered += count;
+
+    const isOpenMonth = m === currentMonthIdx;
+    const statusLabel: RelatorioCompetenciaRow['statusLabel'] =
+      filterRegime === 'pf'
+        ? val > pfThresholds.isencaoAte
+          ? 'Acima da média'
+          : 'Dentro do limite'
+        : val > safeMonthlyAverage
+          ? 'Acima da média'
+          : 'Dentro do limite';
+
+    rows.push({
+      monthIndex: m,
+      competenciaLabel: isOpenMonth ? `${FULL_MONTHS_PT[m]} (em aberto)` : FULL_MONTHS_PT[m],
+      shortLabel: SHORT_MONTHS_PT[m],
+      regimeLabel: regimeLabelText,
+      receiptCount: count,
+      statusLabel,
+      total: val,
+      isOpenMonth,
+    });
+  }
+
+  const totalPFYear = activeRegimes.includes('pf') || filterRegime === 'pf'
+    ? monthlyTotals.slice(safeStart, safeEnd + 1).reduce((acc, v) => acc + v, 0)
+    : 0;
+
+  // Média mensal dos últimos 6 meses dentro do ano (ancorada no mês atual ou último mês ativo)
+  const lastActive = monthlyTotals.reduce((last, v, idx) => (v > 0 ? idx : last), -1);
+  const anchor =
+    currentMonthIdx >= 0
+      ? Math.max(currentMonthIdx, lastActive)
+      : lastActive >= 0
+        ? lastActive
+        : safeEnd;
+  const start6 = Math.max(0, anchor - 5);
+  const slice6 = monthlyTotals.slice(start6, anchor + 1);
+  const last6MonthAverage =
+    slice6.length > 0 ? slice6.reduce((acc, v) => acc + v, 0) / slice6.length : 0;
+
+  const limitPercentage = primaryLimit > 0 ? (totalAccumulated / primaryLimit) * 100 : 0;
+  const activeMonthsCount = Math.max(1, rows.filter((r) => r.total > 0).length);
+  const averageAcrossPeriod = totalAccumulated / activeMonthsCount;
+  const paceIsSafe = averageAcrossPeriod <= safeMonthlyAverage;
+
+  return {
+    year,
+    totalAccumulated,
+    activeLimit: primaryLimit,
+    limitPercentage,
+    totalPFYear,
+    last6MonthAverage,
+    receiptCount: totalReceiptsFiltered,
+    safeMonthlyAverage,
+    paceStatusLabel: paceIsSafe ? 'Ritmo seguro' : 'Acima do ritmo',
+    paceIsSafe,
+    rows,
+  };
+}
+
