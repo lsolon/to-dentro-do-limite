@@ -2,15 +2,44 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
+import {execSync} from 'child_process';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
+// Marcador de versão (rodapé): versão do package.json · commit · data da publicação
+function readBuildInfo() {
+  const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8'));
+  let commit = (process.env.GITHUB_SHA ?? '').slice(0, 7);
+  if (!commit) {
+    try {
+      commit = execSync('git rev-parse --short=7 HEAD', {stdio: ['ignore', 'pipe', 'ignore']})
+        .toString()
+        .trim();
+    } catch {
+      commit = ''; // sem git (ex.: preview do AI Studio)
+    }
+  }
+  const buildDate = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(new Date());
+  return {version: String(pkg.version ?? ''), commit, buildDate};
+}
+
 export default defineConfig(({command}) => {
+  const buildInfo = readBuildInfo();
   // Produção: https://approutinetech.com.br/todentrodolimite/
   // Desenvolvimento (inclusive o preview do AI Studio): raiz '/'
   const BASE = command === 'build' ? '/todentrodolimite/' : '/';
   return {
     base: BASE,
+    define: {
+      __APP_VERSION__: JSON.stringify(buildInfo.version),
+      __APP_COMMIT__: JSON.stringify(buildInfo.commit),
+      __APP_BUILD_DATE__: JSON.stringify(buildInfo.buildDate),
+    },
     plugins: [
       react(),
       tailwindcss(),

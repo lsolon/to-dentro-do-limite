@@ -1,4 +1,5 @@
 import React from 'react';
+import {formatVersionLabel} from '../lib/version';
 
 export const AppFooter: React.FC = () => {
   return (
@@ -7,6 +8,7 @@ export const AppFooter: React.FC = () => {
         Este app ajuda a organizar seus recebimentos. Não substitui orientação de um contador.
       </p>
       <p className="mt-1.5 text-xs text-slate-500">Feito por App Routine Tech</p>
+      <p className="mt-1 text-[11px] text-slate-400 tabular-nums">{formatVersionLabel()}</p>
     </footer>
   );
 };
