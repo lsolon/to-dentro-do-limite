@@ -1,4 +1,9 @@
-import {DEFAULT_IRPF_MENSAL, DEFAULT_LIMITES_MEI, DEFAULT_SETTINGS} from '../constants/professions';
+import {
+  DEFAULT_IRPF_MENSAL,
+  DEFAULT_LIMITES_MEI,
+  DEFAULT_SETTINGS,
+  LEGACY_DEFAULTS,
+} from '../constants/professions';
 import {supabase} from '../lib/supabase';
 import type {
   AppData,
@@ -158,11 +163,20 @@ function sanitizeSettings(rawSettings: unknown): AppSettings {
     referenceYear: Number.isFinite(refYear) && refYear >= 2024 && refYear <= 2050 ? refYear : 2026,
     limitesMEI,
     irpfMensal,
-    cbsIbsRatePercent:
-      Number.isFinite(cbsIbs) && cbsIbs >= 0 && cbsIbs <= 100
-        ? cbsIbs
-        : DEFAULT_SETTINGS.cbsIbsRatePercent,
-    meiDasMonthly: Number.isFinite(meiDas) && meiDas >= 0 ? meiDas : DEFAULT_SETTINGS.meiDasMonthly,
+    // 26,5% era o padrão antigo (teto de 2033): quem nunca mudou passa a usar a tabela por ano
+    ...(s.cbsIbsRatePercent !== undefined &&
+    s.cbsIbsRatePercent !== null &&
+    Number.isFinite(cbsIbs) &&
+    cbsIbs >= 0 &&
+    cbsIbs <= 100 &&
+    cbsIbs !== LEGACY_DEFAULTS.cbsIbsRatePercent
+      ? {cbsIbsRatePercent: cbsIbs}
+      : {}),
+    // R$ 75,90 era o DAS de 2025: troca pelo valor atual
+    meiDasMonthly:
+      Number.isFinite(meiDas) && meiDas > 0 && meiDas !== LEGACY_DEFAULTS.meiDasMonthly
+        ? meiDas
+        : DEFAULT_SETTINGS.meiDasMonthly,
     monthlyCreditPurchasesDefault:
       Number.isFinite(creditDef) && creditDef >= 0 ? creditDef : 0,
     notificationsEnabled: Boolean(s.notificationsEnabled),

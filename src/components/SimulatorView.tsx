@@ -1,7 +1,7 @@
 import React, {useMemo, useState} from 'react';
 import {AlertCircle, CheckCircle2, Info} from 'lucide-react';
 import type {AnnualSummary, AppSettings, PurchaseInvoice} from '../types';
-import {calculateTaxSimulator} from '../utils/calculations';
+import {calculateTaxSimulator, getCbsIbsRateForYear} from '../utils/calculations';
 import {formatBRL, formatPercentBR} from '../utils/format';
 
 interface SimulatorViewProps {
@@ -15,10 +15,14 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   settings,
   yearInvoices = [],
 }) => {
+  // Parte do que a pessoa recebe que conta para o Nano (1 = tudo; motorista de app: menos)
+  const nanoShare = summary.totalYear > 0 ? summary.countedYear / summary.totalYear : 1;
+  const hasAppRule = summary.appGrossYear > 0 && nanoShare < 1;
+
   const projectedAnnual = Math.max(
     Math.round(summary.totalYear),
     summary.recent3MonthAverage > 0
-      ? Math.round(summary.recent3MonthAverage * 12)
+      ? Math.round((summary.recent3MonthAverage * 12) / (nanoShare > 0 ? nanoShare : 1))
       : Math.round(summary.nanoLimit + 10000)
   );
 
@@ -67,9 +71,24 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   const parsedAnnualPurchases = parseDecimalInput(annualPurchasesInput);
 
   const sim = useMemo(
-    () => calculateTaxSimulator(parsedRevenue, settings, parsedAnnualPurchases / 12),
-    [parsedRevenue, settings, parsedAnnualPurchases]
+    () =>
+      calculateTaxSimulator(
+        parsedRevenue,
+        settings,
+        parsedAnnualPurchases / 12,
+        hasAppRule ? parsedRevenue * nanoShare : undefined
+      ),
+    [parsedRevenue, settings, parsedAnnualPurchases, hasAppRule, nanoShare]
   );
+
+  const year = settings.referenceYear;
+  const cbsIbsRate = getCbsIbsRateForYear(settings, year);
+  const rateNote =
+    year <= 2026
+      ? `Em ${year} é só um teste: quem cumpre as obrigações não paga de verdade.`
+      : year <= 2028
+        ? `Em ${year} o imposto federal (CBS) já é cobrado inteiro. O estadual e municipal (IBS) ainda é bem pequeno.`
+        : `De 2029 a 2033 esse imposto vai subindo aos poucos. O valor real deve ficar maior que este.`;
 
   return (
     <div className="space-y-6">
@@ -78,8 +97,8 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
           E se eu passar do limite?
         </h1>
         <p className="mt-1 text-base text-slate-600">
-          Simule quanto você pagaria em cada caminho. Os valores de imposto são{' '}
-          <strong>estimativa – confirme com seu contador</strong>.
+          Veja quanto você pagaria em cada caminho. Os valores são uma{' '}
+          <strong>estimativa: confirme com um contador</strong>.
         </p>
       </div>
 
@@ -88,7 +107,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
         <div className="grid gap-5 sm:grid-cols-2">
           <div>
             <label htmlFor="sim-revenue" className="block text-base font-bold text-slate-800">
-              Quanto você acha que vai receber no ano todo ({settings.referenceYear})?
+              Quanto você acha que vai receber no ano todo ({year})?
             </label>
             <input
               id="sim-revenue"
@@ -103,14 +122,16 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
               className="mt-2 min-h-[52px] w-full rounded-2xl border border-slate-300 px-4 text-xl font-bold text-slate-900 font-mono-nums focus:border-[#6D28D9] focus:outline-none focus:ring-2 focus:ring-violet-200"
             />
             <p className="mt-1.5 text-sm text-slate-500">
-              Seu total atual lançado é {formatBRL(summary.totalYear)}.
+              {hasAppRule
+                ? `Coloque tudo o que você recebe, inclusive do aplicativo. Para o nanoempreendedor o app já conta só 25% do aplicativo. Até agora você recebeu ${formatBRL(summary.totalYear)}.`
+                : `Até agora você recebeu ${formatBRL(summary.totalYear)}.`}
             </p>
           </div>
 
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label htmlFor="sim-credits" className="block text-base font-bold text-slate-800">
-                Compras no ano com nota no seu CPF/CNPJ (R$/ano)
+                Compras do trabalho no ano, com nota no seu CPF (R$)
               </label>
               {hasEditedPurchases && annualCpfPurchasesTotal > 0 && (
                 <button
@@ -141,8 +162,8 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
               {cpfInvoices.length > 0
                 ? `Preenchido com ${cpfInvoices.length} ${
                     cpfInvoices.length === 1 ? 'nota' : 'notas'
-                  } no seu CPF/CNPJ (${formatBRL(annualCpfPurchasesTotal)}). Você pode editar.`
-                : 'Na CBS/IBS, o imposto pago em materiais/insumos com nota no seu CPF/CNPJ vira crédito.'}
+                  } no seu CPF (${formatBRL(annualCpfPurchasesTotal)}). Você pode mudar.`
+                : 'Só conta no caminho 3: o imposto das compras com nota no seu CPF é descontado.'}
             </p>
           </div>
         </div>
@@ -158,7 +179,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
         >
           <div>
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-xl font-extrabold text-slate-900">1. Nanoempreendedor</h2>
+              <h2 className="text-xl font-extrabold text-slate-900">1. Ficar como nanoempreendedor</h2>
               {sim.fitsNano ? (
                 <span className="inline-flex items-center gap-1 text-sm font-bold text-emerald-700">
                   <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
@@ -167,28 +188,36 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
               ) : (
                 <span className="inline-flex items-center gap-1 text-sm font-bold text-red-700">
                   <AlertCircle className="h-4 w-4" aria-hidden="true" />
-                  Passou
+                  Não cabe
                 </span>
               )}
             </div>
 
             <p className="mt-2 text-sm text-slate-600">
-              Limite em {settings.referenceYear}:{' '}
-              <strong className="text-slate-900">{formatBRL(sim.nanoLimit)}/ano</strong>
+              Precisa ficar abaixo de{' '}
+              <strong className="text-slate-900">{formatBRL(sim.nanoLimit)}</strong> em {year}
+              {hasAppRule && (
+                <>
+                  . Para o limite contam <strong className="text-slate-900">{formatBRL(sim.nanoCountedRevenue)}</strong>{' '}
+                  (25% do aplicativo + particular inteiro)
+                </>
+              )}
             </p>
 
             <div className="mt-5 rounded-2xl bg-white p-4 ring-1 ring-slate-200/70">
-              <p className="text-sm font-medium text-slate-600">CBS e IBS estimados no ano</p>
+              <p className="text-sm font-medium text-slate-600">Novo imposto (CBS e IBS) no ano</p>
               <p className="mt-1 text-2xl font-extrabold text-emerald-700 font-mono-nums">
-                {sim.fitsNano ? 'R$ 0,00' : 'Não se aplica'}
+                {sim.fitsNano ? 'R$ 0,00' : 'Não dá'}
               </p>
-              <p className="mt-1 text-xs text-slate-500">Estimativa – confirme com seu contador</p>
+              <p className="mt-1 text-xs text-slate-500">
+                {sim.fitsNano ? 'Você não paga esse imposto.' : 'Com esse valor, você passa do limite.'}
+              </p>
             </div>
 
             <ul className="mt-5 space-y-2.5 text-sm text-slate-700">
-              <li>• Continua como pessoa física, sem precisar abrir empresa.</li>
-              <li>• Fica fora da cobrança de IBS e CBS.</li>
-              <li>• Até 31/12/2028, fica dispensado de CNPJ e de emitir nota fiscal.</li>
+              <li>• Continua só com o seu CPF, sem abrir empresa.</li>
+              <li>• Não paga o novo imposto (CBS e IBS).</li>
+              <li>• Até 31/12/2028, não precisa de CNPJ nem de nota fiscal.</li>
             </ul>
           </div>
         </article>
@@ -212,32 +241,32 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
               ) : (
                 <span className="inline-flex items-center gap-1 text-sm font-bold text-red-700">
                   <AlertCircle className="h-4 w-4" aria-hidden="true" />
-                  Passou do MEI
+                  Não cabe no MEI
                 </span>
               )}
             </div>
 
             <p className="mt-2 text-sm text-slate-600">
-              Limite MEI em {settings.referenceYear}:{' '}
-              <strong className="text-slate-900">{formatBRL(sim.meiLimit)}/ano</strong>
+              Pode receber até{' '}
+              <strong className="text-slate-900">{formatBRL(sim.meiLimit)}</strong> em {year}
             </p>
 
             <div className="mt-5 rounded-2xl bg-white p-4 ring-1 ring-slate-200/70">
               <p className="text-sm font-medium text-slate-600">
-                DAS mensal ({formatBRL(settings.meiDasMonthly)}) × 12 meses
+                Boleto do MEI (DAS): {formatBRL(settings.meiDasMonthly)} por mês
               </p>
               <p className="mt-1 text-2xl font-extrabold text-slate-900 font-mono-nums">
                 {formatBRL(sim.meiDasAnnual)}/ano
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Equivale a {formatPercentBR(sim.meiEffectivePercent)} do faturamento · Estimativa – confirme com seu contador
+                Total de 12 meses. Dá {formatPercentBR(sim.meiEffectivePercent)} do que você recebe.
               </p>
             </div>
 
             <ul className="mt-5 space-y-2.5 text-sm text-slate-700">
-              <li>• Guia fixa mensal (DAS), com INSS incluído.</li>
-              <li>• Tem CNPJ de MEI e pode emitir nota fiscal quando o cliente pedir.</li>
-              <li>• Atenção: verifique se a sua atividade é permitida no MEI.</li>
+              <li>• Paga um boleto fixo por mês, que já inclui o INSS (aposentadoria e outros benefícios).</li>
+              <li>• Tem CNPJ de MEI e precisa dar nota fiscal quando vender para empresas.</li>
+              <li>• Confira se a sua atividade é permitida no MEI.</li>
             </ul>
           </div>
         </article>
@@ -246,32 +275,30 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
         <article className="flex flex-col justify-between rounded-3xl border border-[#E9E5F2] bg-white p-6 shadow-sm">
           <div>
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-xl font-extrabold text-slate-900">3. Pessoa Física na CBS/IBS</h2>
-              <span className="text-sm font-bold text-amber-700">Sem teto fixo</span>
+              <h2 className="text-xl font-extrabold text-slate-900">3. Continuar sem MEI, pagando o novo imposto</h2>
+              <span className="text-sm font-bold text-amber-700">Sem limite</span>
             </div>
 
             <p className="mt-2 text-sm text-slate-600">
-              Alíquota estimada usada:{' '}
-              <strong className="text-slate-900">{formatPercentBR(settings.cbsIbsRatePercent)}</strong>
+              Imposto estimado em {year}:{' '}
+              <strong className="text-slate-900">{formatPercentBR(cbsIbsRate)}</strong> do que você recebe.{' '}
+              {rateNote}
             </p>
 
             <div className="mt-5 rounded-2xl bg-[#FAF9FC] p-4 ring-1 ring-slate-200/70">
-              <p className="text-sm font-medium text-slate-600">Imposto líquido estimado no ano</p>
+              <p className="text-sm font-medium text-slate-600">Imposto no ano (estimativa)</p>
               <p className="mt-1 text-2xl font-extrabold text-slate-900 tabular-nums">
                 {formatBRL(sim.cbsIbsNetTaxAnnual)}/ano
               </p>
               <p className="mt-1 text-xs text-slate-600">
-                Bruto {formatBRL(sim.cbsIbsGrossTaxAnnual)} − Créditos {formatBRL(sim.cbsIbsCreditsAnnual)}
+                {formatBRL(sim.cbsIbsGrossTaxAnnual)} menos {formatBRL(sim.cbsIbsCreditsAnnual)} descontados das compras
               </p>
-              <p className="mt-1 text-xs text-slate-500">Estimativa – confirme com seu contador</p>
             </div>
 
             <ul className="mt-5 space-y-2.5 text-sm text-slate-700">
-              <li>
-                • Precisa se inscrever no <strong>CNPJ técnico</strong> (cadastro fiscal, não transforma você em empresa).
-              </li>
-              <li>• Passa a emitir nota fiscal e recolher CBS/IBS sobre o que recebe.</li>
-              <li>• Compras de trabalho com nota fiscal geram crédito para abater do imposto.</li>
+              <li>• Pode ser que precise fazer um cadastro de CNPJ no seu nome. Você não vira empresa.</li>
+              <li>• Dá nota fiscal e paga o novo imposto sobre o que recebe.</li>
+              <li>• O imposto das compras do trabalho com nota no seu CPF é descontado.</li>
             </ul>
           </div>
         </article>
@@ -280,9 +307,8 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
       <div className="flex items-start gap-3 rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm text-slate-800">
         <Info className="mt-0.5 h-5 w-5 shrink-0 text-[#6D28D9]" aria-hidden="true" />
         <p>
-          <strong>Importante:</strong> esta tela é uma simulação educativa com valores estimados (alíquotas da CBS/IBS e
-          valor do DAS podem ser editados em <strong>Ajustes</strong>). Além de CBS/IBS ou DAS, pode haver Imposto de Renda
-          de Pessoa Física conforme a sua renda tributável. Converse com um contador antes de decidir.
+          <strong>Importante:</strong> esta conta é só uma estimativa. O Imposto de Renda é separado e pode ser
+          cobrado em qualquer caminho. Antes de decidir, converse com um contador.
         </p>
       </div>
     </div>

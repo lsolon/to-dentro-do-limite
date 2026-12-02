@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DEFAULT_LIMITES_MEI, DEFAULT_SETTINGS} from '../constants/professions';
 import type {AppSettings, Receipt} from '../types';
+import {sanitizeAppData} from '../services/storage';
 import {
   buildRelatoriosData,
   calculateAnnualSummary,
@@ -9,6 +10,8 @@ import {
   calculateTaxSimulator,
   formatRegimesLabel,
   getActiveRegimesForProfile,
+  getCbsIbsRateForYear,
+  isAppTransportReceipt,
   getMEILimitForYear,
   getNanoLimitForYear,
 } from './calculations';
@@ -57,8 +60,8 @@ test('calculateAnnualSummary tracks nano vs MEI limits, status colors, and 3-mon
   assert.equal(Math.round(nanoSummary.percentage), 70);
   assert.equal(nanoSummary.status, 'warning');
   assert.equal(nanoSummary.recent3MonthAverage, 5500);
-  // 38500 + 5500*3 = 55000 (outubro), + 5500*4 = 60500 > 55000 em novembro (index 10)
-  assert.equal(nanoSummary.projectedExceedMonthIndex, 10);
+  // 38500 + 5500*3 = 55000 em outubro (index 9): no Nano, chegar no limite já é passar
+  assert.equal(nanoSummary.projectedExceedMonthIndex, 9);
 
   // Se já for MEI, acompanha R$ 110.000 (35% -> safe)
   const meiSummary = calculateAnnualSummary(receipts, settings, {isMEI: true}, refDate);
@@ -139,7 +142,7 @@ test('calculateAnnualSummary does not dilute 3-month pace when current month has
   assert.equal(summary.recent3MonthAverage, 4160);
 });
 
-test('calculateProRegimeSummary aplica regra de 25% do bruto para motorista/entregador no Nano (LC 214/2025)', () => {
+test('calculateProRegimeSummary aplica 25% só ao que veio de aplicativo (LC 214/2025, art. 26, § 10)', () => {
   const settings: AppSettings = {
     ...DEFAULT_SETTINGS,
     referenceYear: 2026,
@@ -150,9 +153,18 @@ test('calculateProRegimeSummary aplica regra de 25% do bruto para motorista/entr
       amount: 80000,
       date: '2026-06-10',
       paymentMethod: 'pix',
-      client: 'App',
-      service: 'Corridas',
+      client: 'Uber',
+      service: 'Corrida por aplicativo',
       createdAt: '2026-06-10T00:00:00Z',
+    },
+    {
+      id: 'd2',
+      amount: 10000,
+      date: '2026-06-12',
+      paymentMethod: 'dinheiro',
+      client: 'Seu Zé',
+      service: 'Corrida particular',
+      createdAt: '2026-06-12T00:00:00Z',
     },
   ];
 
@@ -164,21 +176,121 @@ test('calculateProRegimeSummary aplica regra de 25% do bruto para motorista/entr
     new Date(2026, 5, 20)
   );
   assert.equal(driverNano.isTransport25Percent, true);
-  assert.equal(driverNano.totalGrossYear, 80000);
-  assert.equal(driverNano.totalPeriod, 20000); // 25% de 80.000
+  assert.equal(driverNano.totalGrossYear, 90000);
+  assert.equal(driverNano.totalPeriod, 30000); // 25% de 80.000 + 10.000 cheio
   assert.equal(driverNano.activeLimit, 40500);
-  assert.equal(driverNano.status, 'safe');
+  assert.equal(driverNano.status, 'warning'); // 74% do limite
 
-  const regularNano = calculateProRegimeSummary(
+  // No MEI não existe a regra dos 25%
+  const driverMei = calculateProRegimeSummary(
     receipts,
     settings,
-    {isMEI: false, profession: 'diarista', customProfession: ''},
-    'nano',
+    {isMEI: true, profession: 'motorista', customProfession: ''},
+    'mei',
     new Date(2026, 5, 20)
   );
-  assert.equal(regularNano.isTransport25Percent, false);
-  assert.equal(regularNano.totalPeriod, 80000);
-  assert.equal(regularNano.status, 'danger');
+  assert.equal(driverMei.totalPeriod, 90000);
+  assert.equal(driverMei.isTransport25Percent, false);
+});
+
+test('isAppTransportReceipt: corrida/entrega por aplicativo sim; particular e outras profissões não', () => {
+  const motorista = {profession: 'motorista' as const, customProfession: ''};
+  const diarista = {profession: 'diarista' as const, customProfession: ''};
+  assert.equal(isAppTransportReceipt({service: 'Corrida por aplicativo', client: ''}, motorista), true);
+  assert.equal(isAppTransportReceipt({service: 'Corrida', client: '99'}, motorista), true);
+  assert.equal(isAppTransportReceipt({service: 'Entrega', client: 'iFood'}, motorista), true);
+  assert.equal(isAppTransportReceipt({service: 'Corrida particular', client: 'Dona Ana'}, motorista), false);
+  assert.equal(isAppTransportReceipt({service: 'Frete particular', client: ''}, motorista), false);
+  // Faxina marcada por aplicativo não é transporte: conta cheio
+  assert.equal(isAppTransportReceipt({service: 'Faxina pelo aplicativo', client: ''}, diarista), false);
+  // Mas quem faz entrega por app de vez em quando também tem a regra
+  assert.equal(isAppTransportReceipt({service: 'Entrega por aplicativo', client: ''}, diarista), true);
+});
+
+test('calculateAnnualSummary do grátis também aplica 25% nas corridas por aplicativo', () => {
+  const settings: AppSettings = {...DEFAULT_SETTINGS, referenceYear: 2026};
+  const receipts: Receipt[] = [
+    {
+      id: 'a1',
+      amount: 60000,
+      date: '2026-03-10',
+      paymentMethod: 'pix',
+      client: 'Uber',
+      service: 'Corrida por aplicativo',
+      createdAt: '2026-03-10T00:00:00Z',
+    },
+    {
+      id: 'a2',
+      amount: 5000,
+      date: '2026-03-12',
+      paymentMethod: 'dinheiro',
+      client: '',
+      service: 'Corrida particular',
+      createdAt: '2026-03-12T00:00:00Z',
+    },
+  ];
+  const summary = calculateAnnualSummary(
+    receipts,
+    settings,
+    {isMEI: false, profession: 'motorista', customProfession: ''},
+    new Date(2026, 3, 1)
+  );
+  assert.equal(summary.totalYear, 65000); // recebido de verdade
+  assert.equal(summary.appGrossYear, 60000);
+  assert.equal(summary.countedYear, 20000); // 15.000 + 5.000
+  assert.equal(summary.remaining, 20500);
+  assert.equal(summary.isOverLimit, false);
+});
+
+test('Nano: chegar exatamente no limite já é passar ("inferior a"); MEI vale "até"', () => {
+  const settings: AppSettings = {...DEFAULT_SETTINGS, referenceYear: 2026};
+  const receipts: Receipt[] = [
+    {
+      id: 'x1',
+      amount: 40500,
+      date: '2026-05-10',
+      paymentMethod: 'pix',
+      client: '',
+      service: 'Faxina',
+      createdAt: '2026-05-10T00:00:00Z',
+    },
+  ];
+  const nano = calculateAnnualSummary(receipts, settings, {isMEI: false}, new Date(2026, 5, 1));
+  assert.equal(nano.isOverLimit, true);
+  assert.equal(nano.status, 'danger');
+  assert.equal(nano.alreadyExceededMonthIndex, 4);
+
+  assert.equal(calculateTaxSimulator(40500, settings, 0).fitsNano, false);
+  assert.equal(calculateTaxSimulator(40499.99, settings, 0).fitsNano, true);
+  assert.equal(calculateTaxSimulator(81000, settings, 0).fitsMEI, true);
+
+  // Motorista de app: R$ 120 mil recebidos, mas só R$ 30 mil contam para o Nano;
+  // para o MEI e para a CBS/IBS vale o total recebido.
+  const driver = calculateTaxSimulator(120000, settings, 0, 30000);
+  assert.equal(driver.fitsNano, true);
+  assert.equal(driver.fitsMEI, false);
+  assert.equal(driver.nanoCountedRevenue, 30000);
+});
+
+test('getCbsIbsRateForYear usa a tabela por ano e respeita valor escolhido pelo usuário', () => {
+  assert.equal(getCbsIbsRateForYear({}, 2026), 1);
+  assert.equal(getCbsIbsRateForYear({}, 2027), 11.3);
+  assert.equal(getCbsIbsRateForYear({}, 2030), 11.3); // repete o último ano conhecido
+  assert.equal(getCbsIbsRateForYear({cbsIbsRatePercent: 20}, 2027), 20);
+});
+
+test('sanitizeAppData troca os padrões antigos (DAS 75,90 e CBS/IBS 26,5%)', () => {
+  const data = sanitizeAppData({
+    settings: {...DEFAULT_SETTINGS, meiDasMonthly: 75.9, cbsIbsRatePercent: 26.5},
+  });
+  assert.equal(data.settings.meiDasMonthly, 86.05);
+  assert.equal(data.settings.cbsIbsRatePercent, undefined);
+
+  const custom = sanitizeAppData({
+    settings: {...DEFAULT_SETTINGS, meiDasMonthly: 90, cbsIbsRatePercent: 15},
+  });
+  assert.equal(custom.settings.meiDasMonthly, 90);
+  assert.equal(custom.settings.cbsIbsRatePercent, 15);
 });
 
 test('calculateProRegimeSummary classifica Pessoa Física (Carnê-Leão) em isenta, redução e normal', () => {

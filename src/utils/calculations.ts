@@ -1,4 +1,8 @@
-import {DEFAULT_IRPF_MENSAL, PAYMENT_METHODS} from '../constants/professions';
+import {
+  DEFAULT_CBS_IBS_POR_ANO,
+  DEFAULT_IRPF_MENSAL,
+  PAYMENT_METHODS,
+} from '../constants/professions';
 import type {
   AnnualSummary,
   AppSettings,
@@ -38,6 +42,61 @@ export function getMEILimitForYear(limitesMEI: Record<string, number>, year: num
 
 export function getNanoLimitForYear(limitesMEI: Record<string, number>, year: number): number {
   return getMEILimitForYear(limitesMEI, year) / 2;
+}
+
+/**
+ * Nano: a lei pede receita "inferior a" 50% do limite do MEI (LC 214/2025, art. 26, IV),
+ * então chegar exatamente no valor já é passar. MEI: vale "até" o limite.
+ */
+export function isOverLimit(total: number, limit: number, isNano: boolean): boolean {
+  return isNano ? total >= limit : total > limit;
+}
+
+/** Alíquota CBS+IBS (%) do ano: valor do usuário, se houver; senão, a tabela por ano. */
+export function getCbsIbsRateForYear(
+  settings: Pick<AppSettings, 'cbsIbsRatePercent'>,
+  year: number
+): number {
+  const custom = settings.cbsIbsRatePercent;
+  if (typeof custom === 'number' && Number.isFinite(custom) && custom >= 0) {
+    return custom;
+  }
+  const exact = DEFAULT_CBS_IBS_POR_ANO[String(year)];
+  if (typeof exact === 'number') return exact;
+  const years = Object.keys(DEFAULT_CBS_IBS_POR_ANO)
+    .map(Number)
+    .sort((a, b) => a - b);
+  const earlier = years.filter((y) => y <= year);
+  const chosen = earlier.length > 0 ? earlier[earlier.length - 1] : years[0];
+  return DEFAULT_CBS_IBS_POR_ANO[String(chosen)];
+}
+
+const APP_PLATFORM_PATTERN =
+  /(aplicativo|\bapps?\b|uber|\b99\b|99\s?(pop|food|moto)|ifood|indrive|in\s?drive|loggi|rappi|lalamove|keeta|cabify|lyft)/i;
+const TRANSPORT_WORD_PATTERN = /(corrida|entrega|delivery|viagem|transporte|frete|moto\s?t[aá]xi)/i;
+
+/**
+ * Regra dos 25% (LC 214/2025, art. 26, § 10): só vale para transporte de passageiros
+ * ou entrega de bens intermediados por plataforma digital. Corrida, viagem ou frete
+ * particular contam pelo valor cheio.
+ */
+export function isAppTransportReceipt(
+  receipt: Pick<Receipt, 'service' | 'client'>,
+  profile: Pick<UserProfile, 'profession' | 'customProfession'>
+): boolean {
+  const text = `${receipt.service ?? ''} ${receipt.client ?? ''}`;
+  if (!APP_PLATFORM_PATTERN.test(text)) return false;
+  if (isTransportDriverOrCourier(profile)) return true;
+  return TRANSPORT_WORD_PATTERN.test(text);
+}
+
+/** Quanto um recebimento conta para o limite do Nano. */
+export function countedAmountForNano(
+  receipt: Pick<Receipt, 'service' | 'client' | 'amount'>,
+  profile: Pick<UserProfile, 'profession' | 'customProfession'>
+): number {
+  const amount = Number.isFinite(receipt.amount) && receipt.amount > 0 ? receipt.amount : 0;
+  return isAppTransportReceipt(receipt, profile) ? amount * 0.25 : amount;
 }
 
 export function getLimitStatus(percentage: number): LimitStatus {
@@ -102,7 +161,8 @@ export function calculateRecent3MonthAverage(
 export function calculateAnnualSummary(
   receipts: Receipt[],
   settings: AppSettings,
-  profile: Pick<UserProfile, 'isMEI'>,
+  profile: Pick<UserProfile, 'isMEI'> &
+    Partial<Pick<UserProfile, 'profession' | 'customProfession'>>,
   referenceDate: Date = new Date()
 ): AnnualSummary {
   const year = settings.referenceYear;
@@ -111,8 +171,15 @@ export function calculateAnnualSummary(
   const meiLimit = getMEILimitForYear(settings.limitesMEI, year);
   const nanoLimit = meiLimit / 2;
   const activeLimit = profile.isMEI ? meiLimit : nanoLimit;
+  const isNano = !profile.isMEI;
+  const professionInfo = {
+    profession: profile.profession ?? 'outra',
+    customProfession: profile.customProfession ?? '',
+  };
 
   const monthlyTotals = Array.from({length: 12}, () => 0);
+  const monthlyCountedTotals = Array.from({length: 12}, () => 0);
+  let appGrossYear = 0;
   const paymentTotals: Record<PaymentMethod, number> = {
     pix: 0,
     dinheiro: 0,
@@ -126,6 +193,9 @@ export function calculateAnnualSummary(
     const monthIdx = parseReceiptMonthIndex(r.date);
     if (monthIdx >= 0) {
       monthlyTotals[monthIdx] += amount;
+      const isApp = isNano && isAppTransportReceipt(r, professionInfo);
+      if (isApp) appGrossYear += amount;
+      monthlyCountedTotals[monthIdx] += isApp ? amount * 0.25 : amount;
       if (monthIdx > latestReceiptMonthIndex) {
         latestReceiptMonthIndex = monthIdx;
       }
@@ -139,18 +209,20 @@ export function calculateAnnualSummary(
   let running = 0;
   let alreadyExceededMonthIndex: number | null = null;
   for (let m = 0; m < 12; m++) {
-    running += monthlyTotals[m];
+    running += monthlyCountedTotals[m];
     cumulativeByMonth.push(running);
-    if (alreadyExceededMonthIndex === null && running > activeLimit) {
+    if (alreadyExceededMonthIndex === null && isOverLimit(running, activeLimit, isNano)) {
       alreadyExceededMonthIndex = m;
     }
   }
 
-  const totalYear = running;
-  const remaining = Math.max(0, activeLimit - totalYear);
-  const exceededBy = Math.max(0, totalYear - activeLimit);
-  const percentage = activeLimit > 0 ? (totalYear / activeLimit) * 100 : 0;
-  const status = getLimitStatus(percentage);
+  const countedYear = running;
+  const totalYear = monthlyTotals.reduce((acc, v) => acc + v, 0);
+  const overLimit = isOverLimit(countedYear, activeLimit, isNano);
+  const remaining = Math.max(0, activeLimit - countedYear);
+  const exceededBy = Math.max(0, countedYear - activeLimit);
+  const percentage = activeLimit > 0 ? (countedYear / activeLimit) * 100 : 0;
+  const status = overLimit ? 'danger' : getLimitStatus(percentage);
 
   const refYearCurrent = referenceDate.getFullYear();
   const currentMonthIndex =
@@ -164,7 +236,7 @@ export function calculateAnnualSummary(
       : currentMonthIndex;
 
   const recent3MonthAverage = calculateRecent3MonthAverage(
-    monthlyTotals,
+    monthlyCountedTotals,
     currentMonthIndex,
     latestReceiptMonthIndex
   );
@@ -172,10 +244,10 @@ export function calculateAnnualSummary(
   let projectedExceedMonthIndex: number | null = alreadyExceededMonthIndex;
   if (projectedExceedMonthIndex === null && recent3MonthAverage > 0) {
     const baseMonth = latestReceiptMonthIndex >= 0 ? Math.max(currentMonthIndex, latestReceiptMonthIndex) : currentMonthIndex;
-    let simTotal = totalYear;
+    let simTotal = countedYear;
     for (let m = baseMonth + 1; m < 12; m++) {
       simTotal += recent3MonthAverage;
-      if (simTotal > activeLimit) {
+      if (isOverLimit(simTotal, activeLimit, isNano)) {
         projectedExceedMonthIndex = m;
         break;
       }
@@ -210,9 +282,13 @@ export function calculateAnnualSummary(
     regimeLabel: profile.isMEI ? 'MEI' : 'Nanoempreendedor',
     remaining,
     exceededBy,
+    isOverLimit: overLimit,
     percentage,
     status,
+    countedYear,
+    appGrossYear,
     monthlyTotals,
+    monthlyCountedTotals,
     cumulativeByMonth,
     paymentBreakdown,
     recent3MonthAverage,
@@ -227,7 +303,9 @@ export function calculateAnnualSummary(
 export function calculateTaxSimulator(
   annualRevenue: number,
   settings: AppSettings,
-  monthlyCreditPurchases: number
+  monthlyCreditPurchases: number,
+  /** Quanto da receita conta para o Nano (motorista/entregador de aplicativo: 25% do que vem de app). */
+  nanoCountedRevenue?: number
 ): TaxSimulationResult {
   const safeRevenue = Math.max(0, Number.isFinite(annualRevenue) ? annualRevenue : 0);
   const safePurchases = Math.max(
@@ -237,13 +315,17 @@ export function calculateTaxSimulator(
 
   const meiLimit = getMEILimitForYear(settings.limitesMEI, settings.referenceYear);
   const nanoLimit = meiLimit / 2;
-  const fitsNano = safeRevenue <= nanoLimit;
-  const fitsMEI = safeRevenue <= meiLimit;
+  const nanoRevenue =
+    typeof nanoCountedRevenue === 'number' && Number.isFinite(nanoCountedRevenue) && nanoCountedRevenue >= 0
+      ? nanoCountedRevenue
+      : safeRevenue;
+  const fitsNano = !isOverLimit(nanoRevenue, nanoLimit, true);
+  const fitsMEI = !isOverLimit(safeRevenue, meiLimit, false);
 
   const meiDasAnnual = Math.max(0, settings.meiDasMonthly) * 12;
   const meiEffectivePercent = safeRevenue > 0 ? (meiDasAnnual / safeRevenue) * 100 : 0;
 
-  const rate = Math.max(0, settings.cbsIbsRatePercent) / 100;
+  const rate = Math.max(0, getCbsIbsRateForYear(settings, settings.referenceYear)) / 100;
   const cbsIbsGrossTaxAnnual = safeRevenue * rate;
   const cbsIbsCreditsAnnual = safePurchases * 12 * rate;
   const cbsIbsNetTaxAnnual = Math.max(0, cbsIbsGrossTaxAnnual - cbsIbsCreditsAnnual);
@@ -251,6 +333,7 @@ export function calculateTaxSimulator(
 
   return {
     annualRevenue: safeRevenue,
+    nanoCountedRevenue: nanoRevenue,
     nanoLimit,
     meiLimit,
     fitsNano,
@@ -399,8 +482,7 @@ export function calculateProRegimeSummary(
   const year = settings.referenceYear;
   const yearReceipts = filterReceiptsByYear(receipts, year);
   const pfThresholds = getIrpfThresholdsForYear(settings.irpfMensal, year);
-  const isTransport25Percent = regime === 'nano' && isTransportDriverOrCourier(profile);
-  const factor = isTransport25Percent ? 0.25 : 1;
+  let isTransport25Percent = false;
 
   const monthlyGrossTotals = Array.from({length: 12}, () => 0);
   const monthlyTotals = Array.from({length: 12}, () => 0);
@@ -411,7 +493,9 @@ export function calculateProRegimeSummary(
     const monthIdx = parseReceiptMonthIndex(r.date);
     if (monthIdx >= 0) {
       monthlyGrossTotals[monthIdx] += amount;
-      monthlyTotals[monthIdx] += amount * factor;
+      const isApp = regime === 'nano' && isAppTransportReceipt(r, profile);
+      if (isApp) isTransport25Percent = true;
+      monthlyTotals[monthIdx] += isApp ? amount * 0.25 : amount;
       if (monthIdx > latestReceiptMonthIndex) {
         latestReceiptMonthIndex = monthIdx;
       }
@@ -480,12 +564,13 @@ export function calculateProRegimeSummary(
 
   const meiLimit = getMEILimitForYear(settings.limitesMEI, year);
   const activeLimit = regime === 'mei' ? meiLimit : meiLimit / 2;
+  const isNanoRegime = regime === 'nano';
 
   let running = 0;
   let alreadyExceededMonthIndex: number | null = null;
   for (let m = 0; m < 12; m++) {
     running += monthlyTotals[m];
-    if (alreadyExceededMonthIndex === null && running > activeLimit) {
+    if (alreadyExceededMonthIndex === null && isOverLimit(running, activeLimit, isNanoRegime)) {
       alreadyExceededMonthIndex = m;
     }
   }
@@ -494,7 +579,9 @@ export function calculateProRegimeSummary(
   const remaining = Math.max(0, activeLimit - totalPeriod);
   const exceededBy = Math.max(0, totalPeriod - activeLimit);
   const percentage = activeLimit > 0 ? (totalPeriod / activeLimit) * 100 : 0;
-  const status = getLimitStatus(percentage);
+  const status = isOverLimit(totalPeriod, activeLimit, isNanoRegime)
+    ? 'danger'
+    : getLimitStatus(percentage);
 
   const recent3MonthAverage = calculateRecent3MonthAverage(
     monthlyTotals,
@@ -511,7 +598,7 @@ export function calculateProRegimeSummary(
     let simTotal = totalPeriod;
     for (let m = baseMonth + 1; m < 12; m++) {
       simTotal += recent3MonthAverage;
-      if (simTotal > activeLimit) {
+      if (isOverLimit(simTotal, activeLimit, isNanoRegime)) {
         projectedExceedMonthIndex = m;
         break;
       }
@@ -585,10 +672,9 @@ export function buildRelatoriosData(
               ? nanoLimit
               : pfThresholds.isencaoAte * 12;
 
-  const isTransport25 =
-    (filterRegime === 'nano' || (filterRegime === 'todos' && !activeRegimes.includes('mei') && activeRegimes.includes('nano'))) &&
-    isTransportDriverOrCourier(profile);
-  const factor = isTransport25 ? 0.25 : 1;
+  const applies25Rule =
+    filterRegime === 'nano' ||
+    (filterRegime === 'todos' && !activeRegimes.includes('mei') && activeRegimes.includes('nano'));
 
   const monthlyTotals = Array.from({length: 12}, () => 0);
   const monthlyCounts = Array.from({length: 12}, () => 0);
@@ -597,7 +683,7 @@ export function buildRelatoriosData(
     const mIdx = parseReceiptMonthIndex(r.date);
     if (mIdx < 0) continue;
     const amount = Number.isFinite(r.amount) && r.amount > 0 ? r.amount : 0;
-    monthlyTotals[mIdx] += amount * factor;
+    monthlyTotals[mIdx] += applies25Rule ? countedAmountForNano(r, profile) : amount;
     monthlyCounts[mIdx] += 1;
   }
 

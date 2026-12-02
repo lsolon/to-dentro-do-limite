@@ -42,6 +42,13 @@ export const PrintReport: React.FC<PrintReportProps> = ({
           <strong className="text-base">{formatPercentBR(summary.percentage)}</strong>
         </div>
       </div>
+      {summary.appGrossYear > 0 && (
+        <p className="mt-2 text-sm text-slate-700">
+          Recebido de aplicativo (corridas/entregas): {formatBRL(summary.appGrossYear)}. Para o limite do
+          nanoempreendedor conta 25% desse valor (LC 214/2025, art. 26, § 10). Total que conta para o limite:{' '}
+          <strong>{formatBRL(summary.countedYear)}</strong>.
+        </p>
+      )}
 
       <h2 className="mt-6 text-lg font-bold">Resumo por mês</h2>
       <table className="mt-2 w-full border-collapse text-sm">

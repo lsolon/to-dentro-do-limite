@@ -79,8 +79,8 @@ export const ProLandingPage: React.FC<ProLandingPageProps> = ({onGoToLogin}) => 
             </h1>
 
             <p className="max-w-xl text-base leading-relaxed text-[var(--pro-text-muted)] sm:text-lg">
-              Controle o quanto você já recebeu no ano, saiba quanto falta para o teto do
-              nanoempreendedor, MEI ou Carnê-Leão e evite surpresas na virada do mês.
+              Controle o quanto você já recebeu no ano, saiba quanto falta para o limite do
+              nanoempreendedor, do MEI ou do Imposto de Renda e evite surpresas.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -187,8 +187,8 @@ export const ProLandingPage: React.FC<ProLandingPageProps> = ({onGoToLogin}) => 
                 Nanoempreendedor, MEI e Pessoa Física
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-[var(--pro-text-muted)] sm:text-base">
-                Acompanhe o limite do nanoempreendedor (inclusive a regra de 25% do bruto para
-                motoristas e entregadores), o teto anual do MEI e a faixa mensal do Carnê-Leão.
+                Acompanhe o limite do nanoempreendedor (corridas e entregas por aplicativo contam só
+                25%), o limite anual do MEI e a faixa mensal do Imposto de Renda.
               </p>
             </article>
           </div>

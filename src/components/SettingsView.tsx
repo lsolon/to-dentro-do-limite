@@ -23,7 +23,7 @@ import {
 import {requestBrowserNotificationPermission} from '../services/notifications';
 import {exportBackupJSON, parseBackupJSON} from '../services/storage';
 import type {AppData, AppSettings, ProfessionId, RegimeOption, UserProfile} from '../types';
-import {getActiveRegimesForProfile} from '../utils/calculations';
+import {getCbsIbsRateForYear, getActiveRegimesForProfile} from '../utils/calculations';
 import {formatBRL} from '../utils/format';
 import {usePlano} from '../contexts/PlanoContext';
 import {AdminPlanSegmentedControl} from './AdminPlanViewSwitcher';
@@ -216,7 +216,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       ...settings,
       limitesMEI: {...DEFAULT_LIMITES_MEI},
       irpfMensal: {...DEFAULT_IRPF_MENSAL},
-      cbsIbsRatePercent: DEFAULT_SETTINGS.cbsIbsRatePercent,
+      cbsIbsRatePercent: undefined,
       meiDasMonthly: DEFAULT_SETTINGS.meiDasMonthly,
     });
     setStatusMessage('Valores padrão restaurados.');
@@ -432,7 +432,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div>
             <h2 className="text-lg font-extrabold text-slate-900">Limites por ano (LC 238/2026)</h2>
             <p className="text-sm text-slate-600">
-              O limite do nanoempreendedor é calculado automaticamente como 50% do limite do MEI.
+              O limite do nanoempreendedor é sempre a metade do limite do MEI. Os valores de 2027 e 2028
+              estão na lei, mas ainda dependem do orçamento do governo.
             </p>
           </div>
 
@@ -601,13 +602,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <section className="rounded-3xl border border-[#E9E5F2] bg-white p-5 shadow-sm sm:p-6">
         <h2 className="text-lg font-extrabold text-slate-900">Parâmetros de imposto do simulador</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Todos os valores abaixo são editáveis e aparecem como <strong>estimativa – confirme com seu contador</strong>.
+          Já vêm preenchidos com os valores do governo. Só mude se um contador indicar outro valor.
         </p>
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="cfg-cbs-ibs" className="block text-sm font-bold text-slate-800">
-              Alíquota estimada da CBS/IBS (%)
+              Novo imposto (CBS e IBS) em {settings.referenceYear} (%)
             </label>
             <input
               id="cfg-cbs-ibs"
@@ -615,7 +616,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               min={0}
               max={100}
               step={0.5}
-              value={settings.cbsIbsRatePercent}
+              value={getCbsIbsRateForYear(settings, settings.referenceYear)}
               onChange={(e) => {
                 const v = Number(e.target.value);
                 if (Number.isFinite(v) && v >= 0 && v <= 100) {
@@ -624,18 +625,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               }}
               className="mt-1.5 min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-lg font-bold text-slate-900 font-mono-nums"
             />
-            <p className="mt-1 text-xs text-slate-500">Estimativa – confirme com seu contador</p>
+            <p className="mt-1 text-xs text-slate-500">
+              {settings.cbsIbsRatePercent === undefined
+                ? 'Valor do governo para o ano escolhido.'
+                : 'Valor escolhido por você. Toque em "Restaurar padrão" (em Limites por ano) para voltar ao do governo.'}
+            </p>
           </div>
 
           <div>
             <label htmlFor="cfg-das" className="block text-sm font-bold text-slate-800">
-              Valor estimado do DAS do MEI (R$/mês)
+              Boleto mensal do MEI (DAS), em R$
             </label>
             <input
               id="cfg-das"
               type="number"
               min={0}
-              step={1}
+              step={0.01}
               value={settings.meiDasMonthly}
               onChange={(e) => {
                 const v = Number(e.target.value);
@@ -645,7 +650,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               }}
               className="mt-1.5 min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-lg font-bold text-slate-900 font-mono-nums"
             />
-            <p className="mt-1 text-xs text-slate-500">Estimativa – confirme com seu contador</p>
+            <p className="mt-1 text-xs text-slate-500">
+              Em 2026: R$ 86,05 para quem presta serviço (R$ 81,05 de INSS + R$ 5,00 de ISS).
+            </p>
           </div>
         </div>
       </section>
