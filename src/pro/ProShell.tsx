@@ -1,4 +1,5 @@
 import React, {useEffect, useState} from 'react';
+import {formatVersionLabel} from '../lib/version';
 import {AdminPlanSegmentedControl, AdminViewAsBanner} from '../components/AdminPlanViewSwitcher';
 import {AdminView} from '../components/AdminView';
 import {ComprasComNotaView} from '../components/ComprasComNotaView';
@@ -423,6 +424,7 @@ export const ProShell: React.FC<ProShellProps> = ({
               Este app ajuda a organizar seus recebimentos. Não substitui orientação de um contador.
             </p>
             <p className="mt-1 font-medium">Feito por App Routine Tech</p>
+            <p className="mt-1 text-[11px] opacity-70 tabular-nums">{formatVersionLabel()}</p>
           </footer>
         </main>
 
