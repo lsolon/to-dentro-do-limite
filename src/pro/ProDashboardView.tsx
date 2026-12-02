@@ -19,6 +19,7 @@ import {
   getActiveRegimesForProfile,
 } from '../utils/calculations';
 import {formatBRL, formatDateBR, formatPercentBR, MONTH_NAMES_PT} from '../utils/format';
+import {ShareAppButton} from '../components/ShareAppButton';
 import {ProIcon} from './ProIcon';
 
 interface ProDashboardViewProps {
@@ -509,6 +510,8 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                 </div>
                 <ProIcon name="arrow_forward" className="text-[18px] shrink-0 text-[var(--pro-text-muted)]" />
               </button>
+
+              <ShareAppButton variant="pro" />
             </div>
           </section>
 
