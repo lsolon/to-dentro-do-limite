@@ -688,7 +688,7 @@ export default function App() {
               onClick={() => handleNavigate('inicio')}
               className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0"
             >
-              <img src="/icon.svg" alt="" className="h-8 w-8 rounded-lg" />
+              <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="h-8 w-8 rounded-lg" />
               <span className="text-lg font-extrabold tracking-tight text-slate-900">
                 Tô Dentro do Limite
               </span>

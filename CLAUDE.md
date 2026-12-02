@@ -9,10 +9,12 @@ Este repositório é a **fonte da verdade**. O app não é mais editado no Googl
 - PWA com `vite-plugin-pwa` (service worker gerado no build)
 - Supabase (Auth por link mágico, Postgres, Storage, Edge Functions) — somente chave **publishable** no front
 - Sem servidor Node próprio: o build (`dist/`) é estático e servido pelo Nginx da VPS
+- Publicado em **subpasta**: https://approutinetech.com.br/todentrodolimite/ (`base` no `vite.config.ts`). Caminhos de arquivos públicos no código usam `import.meta.env.BASE_URL`, nunca `/arquivo` solto.
+- O domínio e o projeto Supabase são compartilhados com outros apps: a sessão usa `storageKey: 'tdl-auth'` e as chaves do localStorage têm prefixo `to_dentro_do_limite_`. Nunca usar `localStorage.clear()`.
 
 ## Comandos
 - `npm install` — instala dependências
-- `npm run dev` — servidor de desenvolvimento (porta 5173)
+- `npm run dev` — servidor de desenvolvimento em http://localhost:5173/todentrodolimite/
 - `npm test` — testes (`node:test` via `tsx`) em `src/**/*.test.ts`
 - `npm run lint` — checagem de tipos
 - `npm run check` — lint + testes + build. **Rode antes de todo commit.**
@@ -44,4 +46,4 @@ Este repositório é a **fonte da verdade**. O app não é mais editado no Googl
 - Commits pequenos, mensagem em português, descrevendo o porquê.
 
 ## Deploy
-Push na `main` → GitHub Actions (`.github/workflows/deploy.yml`) roda `npm run check`, gera `dist/` e envia por rsync para a VPS. Configuração do Nginx em `deploy/nginx-to-dentro-do-limite.conf`.
+Push na `main` → GitHub Actions (`.github/workflows/deploy.yml`) roda `npm run check`, gera `dist/` e envia por rsync para `/var/www/todentrodolimite/` na VPS. Os blocos do Nginx (dentro do server de approutinetech.com.br) estão em `deploy/nginx-todentrodolimite.conf`.

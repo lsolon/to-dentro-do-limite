@@ -41,7 +41,7 @@ export function checkAndTriggerThresholdNotification(
       try {
         new Notification(title, {
           body,
-          icon: '/pwa-192x192.png',
+          icon: `${import.meta.env.BASE_URL}pwa-192x192.png`,
         });
       } catch {
         // ignore notification errors in restricted contexts
@@ -72,7 +72,7 @@ export function checkMonthlyReminder(
     try {
       new Notification('Lembrete mensal — Tô Dentro do Limite', {
         body: 'Já lançou tudo o que recebeu este mês? Manter o app em dia evita surpresas no limite.',
-        icon: '/pwa-192x192.png',
+        icon: `${import.meta.env.BASE_URL}pwa-192x192.png`,
       });
     } catch {
       // ignore

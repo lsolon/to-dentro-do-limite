@@ -13,6 +13,9 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured()
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true,
+        // Chave própria: o domínio approutinetech.com.br e o projeto Supabase são
+        // compartilhados com outros apps; sem isso o login de um vazaria para o outro.
+        storageKey: 'tdl-auth',
       },
     })
   : null;
