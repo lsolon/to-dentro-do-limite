@@ -1,4 +1,5 @@
 import {DEFAULT_LIMITES_MEI, DEFAULT_SETTINGS} from '../constants/professions';
+import {supabase} from '../lib/supabase';
 import type {
   AppData,
   AppSettings,
@@ -10,12 +11,14 @@ import type {
   UserProfile,
 } from '../types';
 import {decodificarChave} from '../utils/nfe';
-import {supabase} from './supabase';
 
 export const LEGACY_STORAGE_KEY = 'to_dentro_do_limite_v1';
 const CACHE_KEY_PREFIX = 'to_dentro_do_limite_cache_';
 const QUEUE_KEY_PREFIX = 'to_dentro_do_limite_queue_';
-const SIGNED_URL_TTL_SECONDS = 300; // URLs assinadas de curta duração (5 minutos)
+const NOTES_BUCKET = 'tdl-notas';
+const SIGNED_URL_TTL_SECONDS = 600; // URLs assinadas de 10 minutos
+const MAX_PHOTO_DIMENSION = 1600;
+const JPEG_QUALITY = 0.8;
 
 export const DEFAULT_PROFILE: UserProfile = {
   name: '',
@@ -64,6 +67,33 @@ const VALID_CATEGORIES = new Set<PurchaseCategory>([
   'equipamento',
   'outro',
 ]);
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function normalizeRecordUuid(rawId: string): string {
+  const trimmed = rawId.trim();
+  if (UUID_REGEX.test(trimmed)) {
+    return trimmed.toLowerCase();
+  }
+  // Converte IDs antigos determinísticos (não-UUID) em UUID v4 válido
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  let h3 = 0x85ebca6b;
+  let h4 = 0xc2b2ae35;
+  for (let i = 0; i < trimmed.length; i++) {
+    const c = trimmed.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;
+    h3 = Math.imul(h3 ^ (c * 31), 0xc2b2ae35) >>> 0;
+    h4 = Math.imul(h4 ^ (c + 17), 0x27d4eb2f) >>> 0;
+  }
+  const hex =
+    h1.toString(16).padStart(8, '0') +
+    h2.toString(16).padStart(8, '0') +
+    h3.toString(16).padStart(8, '0') +
+    h4.toString(16).padStart(8, '0');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
 
 function sanitizeSettings(rawSettings: unknown): AppSettings {
   if (!rawSettings || typeof rawSettings !== 'object') {
@@ -168,14 +198,16 @@ export function sanitizeAppData(raw: unknown): AppData {
       const method = String(r.paymentMethod ?? 'pix') as PaymentMethod;
       if (!date || !Number.isFinite(amount) || amount <= 0) continue;
 
+      const rawId = typeof r.id === 'string' && r.id ? r.id : `rec-${cleanReceipts.length + 1}`;
       cleanReceipts.push({
-        id: typeof r.id === 'string' && r.id ? r.id : `rec-${cleanReceipts.length + 1}`,
+        id: normalizeRecordUuid(rawId),
         amount: Math.round(amount * 100) / 100,
         date,
         paymentMethod: VALID_METHODS.has(method) ? method : 'pix',
         client: typeof r.client === 'string' ? r.client : '',
         service:
           typeof r.service === 'string' && r.service.trim() ? r.service.trim() : 'Serviço',
+        isExample: Boolean(r.isExample),
         createdAt: typeof r.createdAt === 'string' ? r.createdAt : new Date().toISOString(),
       });
     }
@@ -202,8 +234,10 @@ export function sanitizeAppData(raw: unknown): AppData {
       const cat = String(inv.category ?? 'outro') as PurchaseCategory;
       seenKeys.add(chave);
 
+      const rawId =
+        typeof inv.id === 'string' && inv.id ? inv.id : `inv-${cleanInvoices.length + 1}`;
       cleanInvoices.push({
-        id: typeof inv.id === 'string' && inv.id ? inv.id : `inv-${cleanInvoices.length + 1}`,
+        id: normalizeRecordUuid(rawId),
         chave,
         qrUrl: typeof inv.qrUrl === 'string' ? inv.qrUrl : '',
         decoded,
@@ -216,6 +250,7 @@ export function sanitizeAppData(raw: unknown): AppData {
             ? inv.photoDataUrl
             : undefined,
         photoPath: typeof inv.photoPath === 'string' && inv.photoPath ? inv.photoPath : undefined,
+        isExample: Boolean(inv.isExample),
         createdAt:
           typeof inv.createdAt === 'string' ? inv.createdAt : new Date().toISOString(),
       });
@@ -296,6 +331,34 @@ class SupabaseOfflineCacheAdapter implements StorageAdapter {
 
 export const storage = new SupabaseOfflineCacheAdapter();
 
+export function clearAllAppLocalStorage(userId?: string | null): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+    if (userId) {
+      window.localStorage.removeItem(getCacheStorageKey(userId));
+      window.localStorage.removeItem(getQueueStorageKey(userId));
+    }
+    const keysToDelete: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i);
+      if (
+        key &&
+        (key.startsWith(CACHE_KEY_PREFIX) ||
+          key.startsWith(QUEUE_KEY_PREFIX) ||
+          key === LEGACY_STORAGE_KEY)
+      ) {
+        keysToDelete.push(key);
+      }
+    }
+    for (const k of keysToDelete) {
+      window.localStorage.removeItem(k);
+    }
+  } catch {
+    // ignore
+  }
+}
+
 // ============================================================================
 // Migração de dados antigos do localStorage (to_dentro_do_limite_v1)
 // ============================================================================
@@ -332,12 +395,14 @@ export function clearLegacyLocalData(): void {
 type PendingOperation =
   | {id: string; type: 'upsert_receipt'; receipt: Receipt}
   | {id: string; type: 'delete_receipt'; receiptId: string}
-  | {id: string; type: 'upsert_invoice'; invoice: PurchaseInvoice}
+  | {id: string; type: 'upsert_invoice'; invoice: PurchaseInvoice; alias?: string}
   | {id: string; type: 'delete_invoice'; invoiceId: string; photoPath?: string}
   | {
       id: string;
       type: 'upsert_config';
-      config: Pick<AppData, 'profile' | 'settings' | 'supplierAliases'>;
+      config: Pick<AppData, 'profile' | 'settings' | 'supplierAliases'> & {
+        lastReceipt?: Receipt | null;
+      };
     };
 
 function readQueue(userId: string): PendingOperation[] {
@@ -367,7 +432,6 @@ function writeQueue(userId: string, queue: PendingOperation[]): void {
 
 function enqueueOperation(userId: string, op: PendingOperation): void {
   const queue = readQueue(userId);
-  // Deduplica operações de config para manter apenas a mais recente
   const filtered =
     op.type === 'upsert_config' ? queue.filter((item) => item.type !== 'upsert_config') : queue;
   filtered.push(op);
@@ -379,8 +443,36 @@ export function getPendingSyncCount(userId: string): number {
 }
 
 // ============================================================================
-// Helpers de conversão e Storage privado (bucket "notas")
+// Helpers de imagem (max 1600px, JPEG 0.8) e Storage privado (bucket tdl-notas)
 // ============================================================================
+
+async function normalizePhotoToJpegDataUrl(dataUrl: string): Promise<string> {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') {
+    return dataUrl;
+  }
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onerror = () => resolve(dataUrl);
+    img.onload = () => {
+      const {width, height} = img;
+      const maxSide = Math.max(width, height, 1);
+      const scale = Math.min(1, MAX_PHOTO_DIMENSION / maxSide);
+      const targetW = Math.max(1, Math.round(width * scale));
+      const targetH = Math.max(1, Math.round(height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(dataUrl);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+      resolve(canvas.toDataURL('image/jpeg', JPEG_QUALITY));
+    };
+    img.src = dataUrl;
+  });
+}
 
 function dataUrlToBlob(dataUrl: string): {blob: Blob; contentType: string} {
   const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
@@ -402,10 +494,11 @@ export async function uploadInvoicePhotoToStorage(
   photoDataUrl: string
 ): Promise<string> {
   if (!supabase) throw new Error('Supabase não configurado.');
+  const jpegDataUrl = await normalizePhotoToJpegDataUrl(photoDataUrl);
   const path = `${userId}/${chave}.jpg`;
-  const {blob, contentType} = dataUrlToBlob(photoDataUrl);
-  const {error} = await supabase.storage.from('notas').upload(path, blob, {
-    contentType,
+  const {blob} = dataUrlToBlob(jpegDataUrl);
+  const {error} = await supabase.storage.from(NOTES_BUCKET).upload(path, blob, {
+    contentType: 'image/jpeg',
     upsert: true,
   });
   if (error) {
@@ -417,7 +510,7 @@ export async function uploadInvoicePhotoToStorage(
 export async function getFreshInvoiceSignedUrl(photoPath: string): Promise<string | null> {
   if (!supabase || !photoPath) return null;
   const {data, error} = await supabase.storage
-    .from('notas')
+    .from(NOTES_BUCKET)
     .createSignedUrl(photoPath, SIGNED_URL_TTL_SECONDS);
   if (error || !data?.signedUrl) {
     return null;
@@ -434,7 +527,7 @@ async function attachSignedUrlsToInvoices(invoices: PurchaseInvoice[]): Promise<
 
   const uniquePaths = Array.from(new Set(paths));
   const {data, error} = await supabase.storage
-    .from('notas')
+    .from(NOTES_BUCKET)
     .createSignedUrls(uniquePaths, SIGNED_URL_TTL_SECONDS);
 
   if (error || !data) return invoices;
@@ -453,72 +546,140 @@ async function attachSignedUrlsToInvoices(invoices: PurchaseInvoice[]): Promise<
   );
 }
 
-function receiptToRow(userId: string, r: Receipt) {
+// ============================================================================
+// Mapeamento para tdl_recebimentos, tdl_notas e tdl_config
+// (NUNCA enviar user_id nos inserts; o banco preenche com auth.uid())
+// ============================================================================
+
+export function receiptToRow(r: Receipt) {
   return {
-    user_id: userId,
-    id: r.id,
-    amount: r.amount,
-    date: r.date,
-    payment_method: r.paymentMethod,
-    client: r.client,
-    service: r.service,
-    created_at: r.createdAt,
+    id: normalizeRecordUuid(r.id),
+    valor: r.amount,
+    data: r.date,
+    forma: r.paymentMethod,
+    servico: r.service,
+    cliente: r.client,
+    exemplo: Boolean(r.isExample),
   };
 }
 
-function rowToReceipt(row: Record<string, unknown>): Receipt | null {
-  const amount = Number(row.amount);
-  const date = typeof row.date === 'string' ? row.date.slice(0, 10) : '';
-  const method = String(row.payment_method ?? 'pix') as PaymentMethod;
+export function rowToReceipt(row: Record<string, unknown>): Receipt | null {
+  const amount = Number(row.valor ?? row.amount);
+  const dateRaw = typeof row.data === 'string' ? row.data : typeof row.date === 'string' ? row.date : '';
+  const date = dateRaw.slice(0, 10);
+  const method = String(row.forma ?? row.payment_method ?? 'pix') as PaymentMethod;
   if (!date || !Number.isFinite(amount) || amount <= 0) return null;
+
+  const serviceRaw =
+    typeof row.servico === 'string'
+      ? row.servico
+      : typeof row.service === 'string'
+        ? row.service
+        : '';
 
   return {
     id: String(row.id ?? ''),
     amount: Math.round(amount * 100) / 100,
     date,
     paymentMethod: VALID_METHODS.has(method) ? method : 'pix',
-    client: typeof row.client === 'string' ? row.client : '',
-    service: typeof row.service === 'string' && row.service.trim() ? row.service : 'Serviço',
-    createdAt: typeof row.created_at === 'string' ? row.created_at : new Date().toISOString(),
+    client:
+      typeof row.cliente === 'string'
+        ? row.cliente
+        : typeof row.client === 'string'
+          ? row.client
+          : '',
+    service: serviceRaw.trim() || 'Serviço',
+    isExample: Boolean(row.exemplo),
+    createdAt:
+      typeof row.created_at === 'string' && row.created_at
+        ? row.created_at
+        : `${date}T12:00:00.000Z`,
   };
 }
 
-function invoiceToRow(userId: string, inv: PurchaseInvoice, photoPath?: string) {
+export function invoiceToRow(
+  inv: PurchaseInvoice,
+  photoPath?: string,
+  supplierAlias?: string
+) {
   return {
-    user_id: userId,
-    id: inv.id,
+    id: normalizeRecordUuid(inv.id),
     chave: inv.chave,
-    qr_url: inv.qrUrl,
-    decoded: inv.decoded,
-    amount: inv.amount,
-    date: inv.date,
-    category: inv.category,
-    in_my_cpf_cnpj: inv.inMyCpfCnpj,
-    photo_path: photoPath ?? inv.photoPath ?? null,
-    created_at: inv.createdAt,
+    url_qr: inv.qrUrl,
+    uf: inv.decoded.uf,
+    aamm: inv.decoded.aamm,
+    cnpj_emitente: inv.decoded.cnpjRaw,
+    modelo: inv.decoded.modelo,
+    serie: inv.decoded.serie,
+    numero: inv.decoded.numero,
+    valor: inv.amount,
+    data: inv.date,
+    categoria: inv.category,
+    no_meu_nome: inv.inMyCpfCnpj,
+    apelido_emitente: supplierAlias?.trim() || null,
+    foto_path: photoPath ?? inv.photoPath ?? null,
+    exemplo: Boolean(inv.isExample),
   };
 }
 
-function rowToInvoice(row: Record<string, unknown>): PurchaseInvoice | null {
+export function rowToInvoice(
+  row: Record<string, unknown>
+): {invoice: PurchaseInvoice; alias?: string} | null {
   const chave = typeof row.chave === 'string' ? row.chave.replace(/\D/g, '') : '';
   const decoded = decodificarChave(chave);
-  const amount = Number(row.amount);
-  const date = typeof row.date === 'string' ? row.date.slice(0, 10) : '';
-  const category = String(row.category ?? 'outro') as PurchaseCategory;
+  const amount = Number(row.valor ?? row.amount);
+  const dateRaw = typeof row.data === 'string' ? row.data : typeof row.date === 'string' ? row.date : '';
+  const date = dateRaw.slice(0, 10);
+  const category = String(row.categoria ?? row.category ?? 'outro') as PurchaseCategory;
 
   if (!decoded || !date || !Number.isFinite(amount) || amount <= 0) return null;
 
+  const photoPathRaw =
+    typeof row.foto_path === 'string'
+      ? row.foto_path
+      : typeof row.photo_path === 'string'
+        ? row.photo_path
+        : '';
+
+  const aliasRaw = typeof row.apelido_emitente === 'string' ? row.apelido_emitente.trim() : '';
+
   return {
-    id: String(row.id ?? ''),
-    chave,
-    qrUrl: typeof row.qr_url === 'string' ? row.qr_url : '',
-    decoded,
-    amount: Math.round(amount * 100) / 100,
-    date,
-    category: VALID_CATEGORIES.has(category) ? category : 'outro',
-    inMyCpfCnpj: Boolean(row.in_my_cpf_cnpj),
-    photoPath: typeof row.photo_path === 'string' && row.photo_path ? row.photo_path : undefined,
-    createdAt: typeof row.created_at === 'string' ? row.created_at : new Date().toISOString(),
+    invoice: {
+      id: String(row.id ?? ''),
+      chave,
+      qrUrl:
+        typeof row.url_qr === 'string'
+          ? row.url_qr
+          : typeof row.qr_url === 'string'
+            ? row.qr_url
+            : '',
+      decoded,
+      amount: Math.round(amount * 100) / 100,
+      date,
+      category: VALID_CATEGORIES.has(category) ? category : 'outro',
+      inMyCpfCnpj:
+        row.no_meu_nome !== undefined ? Boolean(row.no_meu_nome) : Boolean(row.in_my_cpf_cnpj),
+      photoPath: photoPathRaw || undefined,
+      isExample: Boolean(row.exemplo),
+      createdAt:
+        typeof row.created_at === 'string' && row.created_at
+          ? row.created_at
+          : `${date}T12:00:00.000Z`,
+    },
+    alias: aliasRaw || undefined,
+  };
+}
+
+function buildConfigDados(
+  config: Pick<AppData, 'profile' | 'settings' | 'supplierAliases'> & {
+    lastReceipt?: Receipt | null;
+  }
+) {
+  return {
+    profile: config.profile,
+    settings: config.settings,
+    supplierAliases: config.supplierAliases,
+    lastReceipt: config.lastReceipt ?? null,
   };
 }
 
@@ -560,15 +721,14 @@ export async function syncPendingOperations(
     try {
       if (op.type === 'upsert_receipt') {
         const {error} = await supabase
-          .from('recebimentos')
-          .upsert(receiptToRow(userId, op.receipt), {onConflict: 'user_id,id'});
+          .from('tdl_recebimentos')
+          .upsert(receiptToRow(op.receipt), {onConflict: 'id'});
         if (error) throw error;
       } else if (op.type === 'delete_receipt') {
         const {error} = await supabase
-          .from('recebimentos')
+          .from('tdl_recebimentos')
           .delete()
-          .eq('user_id', userId)
-          .eq('id', op.receiptId);
+          .eq('id', normalizeRecordUuid(op.receiptId));
         if (error) throw error;
       } else if (op.type === 'upsert_invoice') {
         let photoPath = op.invoice.photoPath;
@@ -580,40 +740,31 @@ export async function syncPendingOperations(
           );
         }
         const {error} = await supabase
-          .from('notas')
-          .upsert(invoiceToRow(userId, op.invoice, photoPath), {
+          .from('tdl_notas')
+          .upsert(invoiceToRow(op.invoice, photoPath, op.alias), {
             onConflict: 'user_id,chave',
             ignoreDuplicates: true,
           });
         if (error) throw error;
       } else if (op.type === 'delete_invoice') {
         const {error} = await supabase
-          .from('notas')
+          .from('tdl_notas')
           .delete()
-          .eq('user_id', userId)
-          .eq('id', op.invoiceId);
+          .eq('id', normalizeRecordUuid(op.invoiceId));
         if (error) throw error;
         if (op.photoPath) {
-          await supabase.storage.from('notas').remove([op.photoPath]);
+          await supabase.storage.from(NOTES_BUCKET).remove([op.photoPath]);
         }
       } else if (op.type === 'upsert_config') {
-        const {error} = await supabase.from('config').upsert(
-          {
-            user_id: userId,
-            profile: op.config.profile,
-            settings: op.config.settings,
-            supplier_aliases: op.config.supplierAliases,
-            updated_at: new Date().toISOString(),
-          },
-          {onConflict: 'user_id'}
-        );
+        const {error} = await supabase
+          .from('tdl_config')
+          .upsert({dados: buildConfigDados(op.config)}, {onConflict: 'user_id'});
         if (error) throw error;
       }
       syncedCount++;
     } catch (err) {
       remaining.push(op);
       if (isOfflineOrNetworkError(err)) {
-        // Interrompe mantendo a ordem para próxima reconexão
         for (let j = i + 1; j < queue.length; j++) {
           remaining.push(queue[j]);
         }
@@ -639,17 +790,9 @@ export async function loadUserAppData(
     await syncPendingOperations(userId);
 
     const [recRes, notasRes, cfgRes] = await Promise.all([
-      supabase
-        .from('recebimentos')
-        .select('*')
-        .eq('user_id', userId)
-        .order('date', {ascending: false}),
-      supabase
-        .from('notas')
-        .select('*')
-        .eq('user_id', userId)
-        .order('date', {ascending: false}),
-      supabase.from('config').select('*').eq('user_id', userId).maybeSingle(),
+      supabase.from('tdl_recebimentos').select('*').order('data', {ascending: false}),
+      supabase.from('tdl_notas').select('*').order('data', {ascending: false}),
+      supabase.from('tdl_config').select('dados').maybeSingle(),
     ]);
 
     if (recRes.error) throw recRes.error;
@@ -660,18 +803,33 @@ export async function loadUserAppData(
       .map((r) => rowToReceipt(r as Record<string, unknown>))
       .filter((r): r is Receipt => r !== null);
 
-    const rawInvoices = (notasRes.data ?? [])
+    const parsedNotes = (notasRes.data ?? [])
       .map((n) => rowToInvoice(n as Record<string, unknown>))
-      .filter((n): n is PurchaseInvoice => n !== null);
+      .filter((n): n is {invoice: PurchaseInvoice; alias?: string} => n !== null);
 
+    const rawInvoices = parsedNotes.map((item) => item.invoice);
     const invoices = await attachSignedUrlsToInvoices(rawInvoices);
 
-    const cfgRow = cfgRes.data as Record<string, unknown> | null;
+    const cfgRow = cfgRes.data as {dados?: Record<string, unknown>} | null;
+    const dadosObj =
+      cfgRow?.dados && typeof cfgRow.dados === 'object' ? cfgRow.dados : null;
+
     const base = createInitialAppData();
+    const noteAliases: Record<string, string> = {};
+    for (const item of parsedNotes) {
+      if (item.alias && /^\d{14}$/.test(item.invoice.decoded.cnpjRaw)) {
+        noteAliases[item.invoice.decoded.cnpjRaw] = item.alias;
+      }
+    }
+
+    const configAliases = dadosObj
+      ? sanitizeSupplierAliases(dadosObj.supplierAliases)
+      : {};
+
     const data: AppData = {
-      profile: cfgRow ? sanitizeProfile(cfgRow.profile) : base.profile,
-      settings: cfgRow ? sanitizeSettings(cfgRow.settings) : base.settings,
-      supplierAliases: cfgRow ? sanitizeSupplierAliases(cfgRow.supplier_aliases) : {},
+      profile: dadosObj ? sanitizeProfile(dadosObj.profile) : base.profile,
+      settings: dadosObj ? sanitizeSettings(dadosObj.settings) : base.settings,
+      supplierAliases: {...noteAliases, ...configAliases},
       receipts,
       invoices,
     };
@@ -695,8 +853,8 @@ export async function saveReceiptRecord(
 
   try {
     const {error} = await supabase
-      .from('recebimentos')
-      .upsert(receiptToRow(userId, receipt), {onConflict: 'user_id,id'});
+      .from('tdl_recebimentos')
+      .upsert(receiptToRow(receipt), {onConflict: 'id'});
     if (error) throw error;
     return {synced: true};
   } catch {
@@ -716,10 +874,9 @@ export async function deleteReceiptRecord(
 
   try {
     const {error} = await supabase
-      .from('recebimentos')
+      .from('tdl_recebimentos')
       .delete()
-      .eq('user_id', userId)
-      .eq('id', receiptId);
+      .eq('id', normalizeRecordUuid(receiptId));
     if (error) throw error;
     return {synced: true};
   } catch {
@@ -730,10 +887,16 @@ export async function deleteReceiptRecord(
 
 export async function saveInvoiceRecord(
   userId: string,
-  invoice: PurchaseInvoice
+  invoice: PurchaseInvoice,
+  supplierAlias?: string
 ): Promise<{synced: boolean; invoice: PurchaseInvoice; duplicateError?: string}> {
   if (!supabase || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-    enqueueOperation(userId, {id: `op-${Date.now()}`, type: 'upsert_invoice', invoice});
+    enqueueOperation(userId, {
+      id: `op-${Date.now()}`,
+      type: 'upsert_invoice',
+      invoice,
+      alias: supplierAlias,
+    });
     return {synced: false, invoice};
   }
 
@@ -747,15 +910,15 @@ export async function saveInvoiceRecord(
     }
 
     const {error} = await supabase
-      .from('notas')
-      .insert(invoiceToRow(userId, invoice, photoPath));
+      .from('tdl_notas')
+      .insert(invoiceToRow(invoice, photoPath, supplierAlias));
 
     if (error) {
       if (error.code === '23505') {
         return {
           synced: false,
           invoice,
-          duplicateError: 'Essa nota já foi registrada na sua conta.',
+          duplicateError: 'Essa nota já foi registrada',
         };
       }
       throw error;
@@ -771,7 +934,12 @@ export async function saveInvoiceRecord(
     return {synced: true, invoice: savedInvoice};
   } catch (err) {
     if (isOfflineOrNetworkError(err)) {
-      enqueueOperation(userId, {id: `op-${Date.now()}`, type: 'upsert_invoice', invoice});
+      enqueueOperation(userId, {
+        id: `op-${Date.now()}`,
+        type: 'upsert_invoice',
+        invoice,
+        alias: supplierAlias,
+      });
       return {synced: false, invoice};
     }
     throw err;
@@ -796,14 +964,13 @@ export async function deleteInvoiceRecord(
 
   try {
     const {error} = await supabase
-      .from('notas')
+      .from('tdl_notas')
       .delete()
-      .eq('user_id', userId)
-      .eq('id', invoice.id);
+      .eq('id', normalizeRecordUuid(invoice.id));
     if (error) throw error;
 
     if (photoPath) {
-      await supabase.storage.from('notas').remove([photoPath]);
+      await supabase.storage.from(NOTES_BUCKET).remove([photoPath]);
     }
     return {synced: true};
   } catch {
@@ -819,7 +986,9 @@ export async function deleteInvoiceRecord(
 
 export async function saveConfigRecord(
   userId: string,
-  config: Pick<AppData, 'profile' | 'settings' | 'supplierAliases'>
+  config: Pick<AppData, 'profile' | 'settings' | 'supplierAliases'> & {
+    lastReceipt?: Receipt | null;
+  }
 ): Promise<{synced: boolean}> {
   if (!supabase || (typeof navigator !== 'undefined' && !navigator.onLine)) {
     enqueueOperation(userId, {id: `op-${Date.now()}`, type: 'upsert_config', config});
@@ -827,16 +996,9 @@ export async function saveConfigRecord(
   }
 
   try {
-    const {error} = await supabase.from('config').upsert(
-      {
-        user_id: userId,
-        profile: config.profile,
-        settings: config.settings,
-        supplier_aliases: config.supplierAliases,
-        updated_at: new Date().toISOString(),
-      },
-      {onConflict: 'user_id'}
-    );
+    const {error} = await supabase
+      .from('tdl_config')
+      .upsert({dados: buildConfigDados(config)}, {onConflict: 'user_id'});
     if (error) throw error;
     return {synced: true};
   } catch {
@@ -845,31 +1007,47 @@ export async function saveConfigRecord(
   }
 }
 
+export async function saveSupplierAliasForCnpj(
+  cnpjRaw: string,
+  alias: string
+): Promise<void> {
+  if (!supabase || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+  try {
+    await supabase
+      .from('tdl_notas')
+      .update({apelido_emitente: alias.trim() || null})
+      .eq('cnpj_emitente', cnpjRaw);
+  } catch {
+    // O apelido também é persistido em tdl_config.dados.supplierAliases
+  }
+}
+
 export async function replaceUserCloudData(userId: string, nextData: AppData): Promise<AppData> {
   if (!supabase) {
     throw new Error('Supabase não configurado.');
   }
 
-  // Limpa fila offline anterior antes de substituir
   writeQueue(userId, []);
 
-  // Remove fotos antigas da pasta do usuário se existirem
-  const {data: existingFiles} = await supabase.storage.from('notas').list(userId);
+  // Remove fotos antigas da pasta {user_id}/ no bucket tdl-notas
+  const {data: existingFiles} = await supabase.storage
+    .from(NOTES_BUCKET)
+    .list(userId, {limit: 1000});
   if (existingFiles && existingFiles.length > 0) {
     const paths = existingFiles.map((f) => `${userId}/${f.name}`);
-    await supabase.storage.from('notas').remove(paths);
+    await supabase.storage.from(NOTES_BUCKET).remove(paths);
   }
 
   const [delRec, delNotas] = await Promise.all([
-    supabase.from('recebimentos').delete().eq('user_id', userId),
-    supabase.from('notas').delete().eq('user_id', userId),
+    supabase.from('tdl_recebimentos').delete().neq('id', '00000000-0000-0000-0000-000000000000'),
+    supabase.from('tdl_notas').delete().neq('id', '00000000-0000-0000-0000-000000000000'),
   ]);
   if (delRec.error) throw delRec.error;
   if (delNotas.error) throw delNotas.error;
 
   if (nextData.receipts.length > 0) {
-    const rows = nextData.receipts.map((r) => receiptToRow(userId, r));
-    const {error} = await supabase.from('recebimentos').insert(rows);
+    const rows = nextData.receipts.map((r) => receiptToRow(r));
+    const {error} = await supabase.from('tdl_recebimentos').insert(rows);
     if (error) throw error;
   }
 
@@ -882,18 +1060,28 @@ export async function replaceUserCloudData(userId: string, nextData: AppData): P
       }
       uploadedInvoices.push({...inv, photoPath, photoDataUrl: undefined});
     }
-    const notaRows = uploadedInvoices.map((inv) => invoiceToRow(userId, inv, inv.photoPath));
-    const {error} = await supabase.from('notas').insert(notaRows);
+    const notaRows = uploadedInvoices.map((inv) =>
+      invoiceToRow(inv, inv.photoPath, nextData.supplierAliases[inv.decoded.cnpjRaw])
+    );
+    const {error} = await supabase.from('tdl_notas').insert(notaRows);
     if (error) throw error;
   }
 
-  const {error: cfgError} = await supabase.from('config').upsert(
+  const lastReceipt =
+    nextData.receipts.length > 0
+      ? [...nextData.receipts].sort(
+          (a, b) => b.createdAt.localeCompare(a.createdAt) || b.date.localeCompare(a.date)
+        )[0]
+      : null;
+
+  const {error: cfgError} = await supabase.from('tdl_config').upsert(
     {
-      user_id: userId,
-      profile: nextData.profile,
-      settings: nextData.settings,
-      supplier_aliases: nextData.supplierAliases,
-      updated_at: new Date().toISOString(),
+      dados: buildConfigDados({
+        profile: nextData.profile,
+        settings: nextData.settings,
+        supplierAliases: nextData.supplierAliases,
+        lastReceipt,
+      }),
     },
     {onConflict: 'user_id'}
   );
@@ -921,16 +1109,14 @@ export async function migrateLegacyLocalDataToCloud(userId: string): Promise<App
 
   const current = (await loadUserAppData(userId)).data;
 
-  // Envia recebimentos antigos sem sobrescrever IDs diferentes
   if (legacy.receipts.length > 0) {
-    const rows = legacy.receipts.map((r) => receiptToRow(userId, r));
+    const rows = legacy.receipts.map((r) => receiptToRow(r));
     const {error} = await supabase
-      .from('recebimentos')
-      .upsert(rows, {onConflict: 'user_id,id'});
+      .from('tdl_recebimentos')
+      .upsert(rows, {onConflict: 'id'});
     if (error) throw error;
   }
 
-  // Envia notas antigas (e fotos, se houver), respeitando unicidade (user_id, chave)
   if (legacy.invoices.length > 0) {
     const existingKeys = new Set(current.invoices.map((i) => i.chave));
     const newInvoices = legacy.invoices.filter((inv) => !existingKeys.has(inv.chave));
@@ -942,10 +1128,17 @@ export async function migrateLegacyLocalDataToCloud(userId: string): Promise<App
         if (inv.photoDataUrl) {
           photoPath = await uploadInvoicePhotoToStorage(userId, inv.chave, inv.photoDataUrl);
         }
-        notaRows.push(invoiceToRow(userId, inv, photoPath));
+        notaRows.push(
+          invoiceToRow(
+            inv,
+            photoPath,
+            current.supplierAliases[inv.decoded.cnpjRaw] ??
+              legacy.supplierAliases[inv.decoded.cnpjRaw]
+          )
+        );
       }
 
-      const {error} = await supabase.from('notas').upsert(notaRows, {
+      const {error} = await supabase.from('tdl_notas').upsert(notaRows, {
         onConflict: 'user_id,chave',
         ignoreDuplicates: true,
       });
@@ -953,7 +1146,6 @@ export async function migrateLegacyLocalDataToCloud(userId: string): Promise<App
     }
   }
 
-  // Mescla config (preserva perfil/config da nuvem se já preenchido; caso contrário usa local)
   const mergedProfile: UserProfile = current.profile.onboardingCompleted
     ? current.profile
     : legacy.profile;
@@ -976,19 +1168,27 @@ export async function migrateLegacyLocalDataToCloud(userId: string): Promise<App
     },
   };
 
-  const {error: cfgError} = await supabase.from('config').upsert(
+  const combinedReceipts = [...current.receipts, ...legacy.receipts];
+  const lastReceipt =
+    combinedReceipts.length > 0
+      ? [...combinedReceipts].sort(
+          (a, b) => b.createdAt.localeCompare(a.createdAt) || b.date.localeCompare(a.date)
+        )[0]
+      : null;
+
+  const {error: cfgError} = await supabase.from('tdl_config').upsert(
     {
-      user_id: userId,
-      profile: mergedProfile,
-      settings: mergedSettings,
-      supplier_aliases: mergedAliases,
-      updated_at: new Date().toISOString(),
+      dados: buildConfigDados({
+        profile: mergedProfile,
+        settings: mergedSettings,
+        supplierAliases: mergedAliases,
+        lastReceipt,
+      }),
     },
     {onConflict: 'user_id'}
   );
   if (cfgError) throw cfgError;
 
-  // Só apaga o localStorage antigo depois que tudo foi salvo na nuvem
   clearLegacyLocalData();
 
   const refreshed = await loadUserAppData(userId);
@@ -997,8 +1197,7 @@ export async function migrateLegacyLocalDataToCloud(userId: string): Promise<App
 
 export async function signOutAndClearDevice(userId: string): Promise<void> {
   storage.setActiveUser(userId);
-  storage.clear();
-  clearLegacyLocalData();
+  clearAllAppLocalStorage(userId);
   if (supabase) {
     await supabase.auth.signOut();
   }
@@ -1010,36 +1209,27 @@ export async function deleteAccountAndAllData(userId: string): Promise<void> {
     throw new Error('Supabase não configurado.');
   }
 
-  // 1. Apaga todas as fotos do usuário no bucket privado "notas"
-  const {data: files, error: listErr} = await supabase.storage.from('notas').list(userId);
+  // 1. Listar e remover todos os arquivos da pasta {user_id}/ no bucket tdl-notas
+  const {data: files, error: listErr} = await supabase.storage
+    .from(NOTES_BUCKET)
+    .list(userId, {limit: 1000});
   if (listErr) throw listErr;
+
   if (files && files.length > 0) {
     const paths = files.map((f) => `${userId}/${f.name}`);
-    const {error: remErr} = await supabase.storage.from('notas').remove(paths);
+    const {error: remErr} = await supabase.storage.from(NOTES_BUCKET).remove(paths);
     if (remErr) throw remErr;
   }
 
-  // 2. Apaga todas as linhas das três tabelas
-  const [delRec, delNotas, delCfg] = await Promise.all([
-    supabase.from('recebimentos').delete().eq('user_id', userId),
-    supabase.from('notas').delete().eq('user_id', userId),
-    supabase.from('config').delete().eq('user_id', userId),
-  ]);
-  if (delRec.error) throw delRec.error;
-  if (delNotas.error) throw delNotas.error;
-  if (delCfg.error) throw delCfg.error;
+  // 2. Chamar a RPC tdl_apagar_meus_dados()
+  const {error: rpcErr} = await supabase.rpc('tdl_apagar_meus_dados');
+  if (rpcErr) throw rpcErr;
 
-  // 3. Remove usuário do Auth via RPC SECURITY DEFINER (se disponível no projeto)
-  try {
-    await supabase.rpc('delete_my_account');
-  } catch {
-    // Mesmo sem a função RPC, tabelas e fotos já foram removidas; segue para signOut
-  }
-
-  // 4. Limpa cache local e encerra sessão
+  // 3. Limpar todo o localStorage do app
   storage.setActiveUser(userId);
-  storage.clear();
-  clearLegacyLocalData();
+  clearAllAppLocalStorage(userId);
+
+  // 4. Encerrar sessão (signOut)
   await supabase.auth.signOut();
   storage.setActiveUser(null);
 }

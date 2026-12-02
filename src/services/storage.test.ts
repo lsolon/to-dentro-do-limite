@@ -5,11 +5,17 @@ import {
   createInitialAppData,
   exportBackupJSON,
   getLegacyLocalData,
+  invoiceToRow,
   LEGACY_STORAGE_KEY,
+  normalizeRecordUuid,
   parseBackupJSON,
+  receiptToRow,
+  rowToInvoice,
+  rowToReceipt,
   sanitizeAppData,
   storage,
 } from './storage';
+import {decodificarChave} from '../utils/nfe';
 
 const VALID_CHAVE_1 = '35260412345678000195650010000001231123456780';
 const VALID_CHAVE_2 = '33260598765432000110550020000004561876543219';
@@ -17,6 +23,12 @@ const VALID_CHAVE_2 = '33260598765432000110550020000004561876543219';
 function installMockWindowStorage() {
   const store = new Map<string, string>();
   const mockStorage = {
+    get length() {
+      return store.size;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
     getItem(key: string) {
       return store.has(key) ? store.get(key)! : null;
     },
@@ -96,6 +108,7 @@ test('sanitizeAppData mantém lançamentos válidos, deduplica notas pela chave 
   assert.equal(sanitized.profile.name, 'Maria');
   assert.equal(sanitized.receipts.length, 1);
   assert.equal(sanitized.receipts[0].amount, 250.56);
+  assert.match(sanitized.receipts[0].id, /^[0-9a-f-]{36}$/i);
   assert.equal(sanitized.invoices.length, 1);
   assert.equal(sanitized.invoices[0].chave, VALID_CHAVE_1);
   assert.equal(sanitized.invoices[0].photoPath, `user-1/${VALID_CHAVE_1}.jpg`);
@@ -148,13 +161,73 @@ test('exportBackupJSON remove photoSignedUrl efêmera e parseBackupJSON restaura
   assert.equal(restored.invoices[0].photoSignedUrl, undefined);
 });
 
+test('receiptToRow e invoiceToRow nunca enviam user_id e mapeiam colunas tdl_* corretamente', () => {
+  const recRow = receiptToRow({
+    id: 'legacy-1',
+    amount: 250,
+    date: '2026-04-10',
+    paymentMethod: 'pix',
+    client: 'Dona Maria',
+    service: 'Faxina',
+    isExample: false,
+    createdAt: '2026-04-10T10:00:00.000Z',
+  });
+
+  assert.equal('user_id' in recRow, false);
+  assert.equal(recRow.id, normalizeRecordUuid('legacy-1'));
+  assert.equal(recRow.valor, 250);
+  assert.equal(recRow.forma, 'pix');
+  assert.equal(recRow.servico, 'Faxina');
+  assert.equal(recRow.cliente, 'Dona Maria');
+  assert.equal(recRow.exemplo, false);
+
+  const roundTripRec = rowToReceipt(recRow as unknown as Record<string, unknown>);
+  assert.ok(roundTripRec);
+  assert.equal(roundTripRec.amount, 250);
+  assert.equal(roundTripRec.service, 'Faxina');
+
+  const decoded = decodificarChave(VALID_CHAVE_1)!;
+  const invRow = invoiceToRow(
+    {
+      id: 'legacy-inv-1',
+      chave: VALID_CHAVE_1,
+      qrUrl: `https://sefaz.sp.gov.br/qr?p=${VALID_CHAVE_1}`,
+      decoded,
+      amount: 148.9,
+      date: '2026-04-12',
+      category: 'material',
+      inMyCpfCnpj: true,
+      photoPath: `uid-1/${VALID_CHAVE_1}.jpg`,
+      isExample: true,
+      createdAt: '2026-04-12T10:00:00.000Z',
+    },
+    undefined,
+    'Atacadão da Limpeza'
+  );
+
+  assert.equal('user_id' in invRow, false);
+  assert.equal(invRow.uf, 'SP');
+  assert.equal(invRow.aamm, '2604');
+  assert.equal(invRow.cnpj_emitente, '12345678000195');
+  assert.equal(invRow.modelo, '65');
+  assert.equal(invRow.valor, 148.9);
+  assert.equal(invRow.no_meu_nome, true);
+  assert.equal(invRow.apelido_emitente, 'Atacadão da Limpeza');
+  assert.equal(invRow.foto_path, `uid-1/${VALID_CHAVE_1}.jpg`);
+  assert.equal(invRow.exemplo, true);
+
+  const roundTripInv = rowToInvoice(invRow as unknown as Record<string, unknown>);
+  assert.ok(roundTripInv);
+  assert.equal(roundTripInv.invoice.amount, 148.9);
+  assert.equal(roundTripInv.invoice.inMyCpfCnpj, true);
+  assert.equal(roundTripInv.alias, 'Atacadão da Limpeza');
+});
+
 test('getLegacyLocalData detecta dados antigos, isola cache por usuário e limpa após migração', () => {
   const store = installMockWindowStorage();
 
-  // Sem dados antigos
   assert.equal(getLegacyLocalData(), null);
 
-  // Grava dados antigos no localStorage legado
   const legacyPayload = createInitialAppData();
   legacyPayload.profile = {
     name: 'Carla',
@@ -180,7 +253,6 @@ test('getLegacyLocalData detecta dados antigos, isola cache por usuário e limpa
   assert.ok(detected);
   assert.equal(detected.receipts.length, 1);
 
-  // Cache do usuário autenticado usa chave separada do legado
   storage.setActiveUser('user-uuid-123');
   const userCache = createInitialAppData();
   userCache.profile.name = 'Carla Nuvem';
@@ -189,12 +261,10 @@ test('getLegacyLocalData detecta dados antigos, isola cache por usuário e limpa
   assert.ok(store.has('to_dentro_do_limite_cache_user-uuid-123'));
   assert.ok(store.has(LEGACY_STORAGE_KEY));
 
-  // Limpeza explícita do legado após migração
   clearLegacyLocalData();
   assert.equal(getLegacyLocalData(), null);
   assert.ok(store.has('to_dentro_do_limite_cache_user-uuid-123'));
 
-  // Sair e apagar cache do aparelho
   storage.clear();
   assert.equal(store.has('to_dentro_do_limite_cache_user-uuid-123'), false);
   storage.setActiveUser(null);

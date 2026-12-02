@@ -14,7 +14,12 @@ import {
   X,
 } from 'lucide-react';
 import {PURCHASE_CATEGORIES, PURCHASE_CATEGORY_MAP} from '../constants/professions';
-import {compressImageToDataUrl, parseInvoicePhotoWithGemini} from '../services/ai';
+import {
+  AiServiceError,
+  compressImageToDataUrl,
+  DAILY_LIMIT_MESSAGE,
+  parseInvoicePhotoWithGemini,
+} from '../services/ai';
 import {getFreshInvoiceSignedUrl} from '../services/storage';
 import type {PurchaseCategory, PurchaseInvoice} from '../types';
 import {parseReceiptMonthIndex} from '../utils/calculations';
@@ -71,6 +76,7 @@ export const ComprasComNotaView: React.FC<ComprasComNotaViewProps> = ({
 
   const photoAttachInputRef = useRef<HTMLInputElement | null>(null);
   const photoAiInputRef = useRef<HTMLInputElement | null>(null);
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleQrDetected = (result: ScannedQrResult) => {
     setScannerOpen(false);
@@ -107,13 +113,21 @@ export const ComprasComNotaView: React.FC<ComprasComNotaViewProps> = ({
             : 'Li a foto, mas não consegui distinguir o valor total com certeza. Digite o valor manualmente abaixo.',
       });
     } catch (err) {
-      setAiFeedback({
-        type: 'error',
-        text:
-          err instanceof Error
-            ? err.message
-            : 'Não foi possível ler o valor da foto. Digite manualmente.',
-      });
+      if (err instanceof AiServiceError && err.code === 'limite_diario_atingido') {
+        setAiFeedback({
+          type: 'error',
+          text: DAILY_LIMIT_MESSAGE,
+        });
+      } else {
+        setAiFeedback({
+          type: 'error',
+          text:
+            err instanceof Error
+              ? err.message
+              : 'Não foi possível ler o valor da foto agora. Preencha os campos abaixo à mão.',
+        });
+        window.setTimeout(() => amountInputRef.current?.focus(), 50);
+      }
     } finally {
       setAiReading(false);
     }
@@ -364,6 +378,7 @@ export const ComprasComNotaView: React.FC<ComprasComNotaViewProps> = ({
                 </label>
                 <div className="mt-1.5 flex flex-wrap gap-2">
                   <input
+                    ref={amountInputRef}
                     id="inv-amount"
                     type="text"
                     inputMode="decimal"

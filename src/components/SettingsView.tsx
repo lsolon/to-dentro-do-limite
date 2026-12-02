@@ -608,7 +608,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-2.5 text-base font-bold text-red-700 hover:bg-red-100"
               >
                 <Trash2 className="h-5 w-5" aria-hidden="true" />
-                <span>Excluir minha conta e todos os dados</span>
+                <span>Apagar todos os meus dados</span>
               </button>
             )}
 
@@ -621,7 +621,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       Confirmação (etapa 1 de 2)
                     </p>
                     <p className="mt-1 text-sm">
-                      Isso vai apagar permanentemente todos os seus recebimentos, notas fiscais, fotos dos cupons e configurações da sua conta e deste aparelho.
+                      Isso apaga seus recebimentos, notas e fotos. Não dá para desfazer.
                     </p>
                   </div>
                 </div>
@@ -647,7 +647,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {deleteAccountStep === 2 && (
               <div className="rounded-2xl border-2 border-red-400 bg-red-50 p-4 space-y-3">
                 <p className="text-sm font-extrabold text-red-900">
-                  Confirmação final (etapa 2 de 2): esta ação não pode ser desfeita. Deseja realmente excluir sua conta e todos os seus dados agora?
+                  Confirmação final (etapa 2 de 2): Isso apaga seus recebimentos, notas e fotos. Não dá para desfazer. Deseja apagar tudo agora?
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -662,7 +662,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         setAccountError(
                           err instanceof Error
                             ? err.message
-                            : 'Não foi possível excluir todos os dados agora. Tente novamente conectado à internet.'
+                            : 'Não foi possível apagar todos os seus dados agora. Tente novamente conectado à internet.'
                         );
                         setDeletingAccount(false);
                       }
@@ -670,7 +670,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-red-700 px-4 text-sm font-bold text-white hover:bg-red-800 disabled:opacity-60"
                   >
                     {deletingAccount && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                    <span>Sim, excluir definitivamente</span>
+                    <span>Sim, apagar definitivamente</span>
                   </button>
                   <button
                     type="button"

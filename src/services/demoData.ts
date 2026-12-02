@@ -44,6 +44,12 @@ function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
 
+function demoUuid(kind: 1 | 2, key: DemoProfileKey, index: number): string {
+  const keyCode = key === 'diarista' ? '1' : key === 'manicure' ? '2' : '3';
+  const seqHex = index.toString(16).padStart(12, '0');
+  return `00000000-0000-4000-80${kind}${keyCode}-${seqHex}`;
+}
+
 function buildDemoInvoices(
   key: DemoProfileKey,
   year: number,
@@ -291,7 +297,7 @@ function buildDemoInvoices(
 
     const date = `${year}-${pad2(monthNum)}-${pad2(spec.day)}`;
     return {
-      id: `demo-inv-${key}-${idx + 1}`,
+      id: demoUuid(2, key, idx + 1),
       chave,
       qrUrl,
       decoded,
@@ -299,6 +305,7 @@ function buildDemoInvoices(
       date,
       category: spec.category,
       inMyCpfCnpj: spec.inMyCpfCnpj,
+      isExample: true,
       createdAt: `${date}T15:30:00Z`,
     };
   });
@@ -331,12 +338,13 @@ export function buildDemoProfileAndReceipts(
       for (let i = 0; i < 14; i++) {
         const day = Math.min(28, 2 + i * 2);
         receipts.push({
-          id: `demo-diarista-${seq++}`,
+          id: demoUuid(1, key, seq++),
           amount: 250,
           date: `${year}-${pad2(m + 1)}-${pad2(day)}`,
           paymentMethod: methods[(m + i) % methods.length],
           client: clients[(m + i) % clients.length],
           service: services[(m + i) % services.length],
+          isExample: true,
           createdAt: `${year}-${pad2(m + 1)}-${pad2(day)}T18:00:00Z`,
         });
       }
@@ -366,12 +374,13 @@ export function buildDemoProfileAndReceipts(
       for (let i = 0; i < 20; i++) {
         const day = Math.min(28, 1 + Math.floor((i * 27) / 19));
         receipts.push({
-          id: `demo-manicure-${seq++}`,
+          id: demoUuid(1, key, seq++),
           amount: 400,
           date: `${year}-${pad2(m + 1)}-${pad2(day)}`,
           paymentMethod: methods[(m + i) % methods.length],
           client: clients[(m + i) % clients.length],
           service: services[(m + i) % services.length],
+          isExample: true,
           createdAt: `${year}-${pad2(m + 1)}-${pad2(day)}T19:00:00Z`,
         });
       }
@@ -401,12 +410,13 @@ export function buildDemoProfileAndReceipts(
     for (let d = 0; d < 26; d++) {
       const day = Math.min(28, 1 + Math.floor((d * 27) / 25));
       receipts.push({
-        id: `demo-prof-${seq++}`,
+        id: demoUuid(1, key, seq++),
         amount: 160,
         date: `${year}-${pad2(m + 1)}-${pad2(day)}`,
         paymentMethod: methods[(m + d) % methods.length],
         client: clients[(m + d) % clients.length],
         service: services[(m + d) % services.length],
+        isExample: true,
         createdAt: `${year}-${pad2(m + 1)}-${pad2(day)}T20:00:00Z`,
       });
     }

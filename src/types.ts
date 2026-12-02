@@ -32,6 +32,7 @@ export interface Receipt {
   paymentMethod: PaymentMethod;
   client: string;
   service: string;
+  isExample?: boolean;
   createdAt: string;
 }
 
@@ -73,6 +74,7 @@ export interface PurchaseInvoice {
   photoDataUrl?: string;
   photoPath?: string;
   photoSignedUrl?: string;
+  isExample?: boolean;
   createdAt: string;
 }
 

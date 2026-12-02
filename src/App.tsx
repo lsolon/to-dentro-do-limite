@@ -41,11 +41,12 @@ import {
   saveConfigRecord,
   saveInvoiceRecord,
   saveReceiptRecord,
+  saveSupplierAliasForCnpj,
   signOutAndClearDevice,
   storage,
   syncPendingOperations,
 } from './services/storage';
-import {supabase} from './services/supabase';
+import {supabase} from './lib/supabase';
 import type {
   AppData,
   AppSettings,
@@ -368,9 +369,15 @@ export default function App() {
     }
 
     if (userId) {
-      void saveReceiptRecord(userId, targetReceipt).then(() =>
-        setPendingSyncCount(getPendingSyncCount(userId))
-      );
+      void Promise.all([
+        saveReceiptRecord(userId, targetReceipt),
+        saveConfigRecord(userId, {
+          profile: dataRef.current.profile,
+          settings: dataRef.current.settings,
+          supplierAliases: dataRef.current.supplierAliases,
+          lastReceipt: targetReceipt,
+        }),
+      ]).then(() => setPendingSyncCount(getPendingSyncCount(userId)));
     }
 
     setModalOpen(false);
@@ -397,9 +404,15 @@ export default function App() {
       receipts: [repeated, ...prev.receipts],
     }));
     if (userId) {
-      void saveReceiptRecord(userId, repeated).then(() =>
-        setPendingSyncCount(getPendingSyncCount(userId))
-      );
+      void Promise.all([
+        saveReceiptRecord(userId, repeated),
+        saveConfigRecord(userId, {
+          profile: dataRef.current.profile,
+          settings: dataRef.current.settings,
+          supplierAliases: dataRef.current.supplierAliases,
+          lastReceipt: repeated,
+        }),
+      ]).then(() => setPendingSyncCount(getPendingSyncCount(userId)));
     }
     showToast(`Repetido: ${repeated.service} (${formatBRL(repeated.amount)})`);
   };
@@ -440,7 +453,8 @@ export default function App() {
     const userId = session?.user?.id;
     if (userId) {
       try {
-        const res = await saveInvoiceRecord(userId, created);
+        const alias = dataRef.current.supplierAliases[created.decoded.cnpjRaw];
+        const res = await saveInvoiceRecord(userId, created, alias);
         setPendingSyncCount(getPendingSyncCount(userId));
         if (res.duplicateError) {
           return {ok: false, error: res.duplicateError};
@@ -499,11 +513,15 @@ export default function App() {
       supplierAliases: nextAliases,
     }));
     if (userId) {
-      void saveConfigRecord(userId, {
-        profile: dataRef.current.profile,
-        settings: dataRef.current.settings,
-        supplierAliases: nextAliases,
-      }).then(() => setPendingSyncCount(getPendingSyncCount(userId)));
+      void Promise.all([
+        saveConfigRecord(userId, {
+          profile: dataRef.current.profile,
+          settings: dataRef.current.settings,
+          supplierAliases: nextAliases,
+          lastReceipt,
+        }),
+        saveSupplierAliasForCnpj(cnpjRaw, alias),
+      ]).then(() => setPendingSyncCount(getPendingSyncCount(userId)));
     }
     showToast(alias ? `Apelido "${alias}" salvo!` : 'Apelido removido.');
   };

@@ -1,7 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Check, Loader2, Mic, MicOff, Sparkles, X} from 'lucide-react';
 import {PAYMENT_METHODS} from '../constants/professions';
-import {parseReceiptWithGemini} from '../services/ai';
+import {AiServiceError, DAILY_LIMIT_MESSAGE, parseReceiptWithGemini} from '../services/ai';
 import type {PaymentMethod, Receipt} from '../types';
 import {getTodayISO} from '../utils/format';
 
@@ -44,6 +44,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const [formError, setFormError] = useState('');
 
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -157,13 +158,21 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         text: 'Preenchi os campos abaixo para você! Confira se está tudo certo e toque em Salvar.',
       });
     } catch (err) {
-      setAiFeedback({
-        type: 'error',
-        text:
-          err instanceof Error
-            ? err.message
-            : 'Não foi possível ler com IA. Preencha manualmente logo abaixo.',
-      });
+      if (err instanceof AiServiceError && err.code === 'limite_diario_atingido') {
+        setAiFeedback({
+          type: 'error',
+          text: DAILY_LIMIT_MESSAGE,
+        });
+      } else {
+        setAiFeedback({
+          type: 'error',
+          text:
+            err instanceof Error
+              ? err.message
+              : 'Não foi possível preencher automaticamente. Preencha os campos abaixo à mão.',
+        });
+        window.setTimeout(() => amountInputRef.current?.focus(), 50);
+      }
     } finally {
       setAiLoading(false);
     }
@@ -303,6 +312,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 Valor recebido (R$)
               </label>
               <input
+                ref={amountInputRef}
                 id="receipt-amount"
                 type="text"
                 inputMode="decimal"
