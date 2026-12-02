@@ -59,7 +59,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
       <div className="mx-auto max-w-4xl">
         <div className="mb-8 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <img src="/icon.svg" alt="" className="h-10 w-10 rounded-xl" />
+            <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="h-10 w-10 rounded-xl" />
             <span className="text-xl font-extrabold tracking-tight text-slate-900">
               Tô Dentro do Limite
             </span>

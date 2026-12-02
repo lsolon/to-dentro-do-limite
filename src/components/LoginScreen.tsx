@@ -48,7 +48,7 @@ export const LoginScreen: React.FC = () => {
       const {error} = await supabase.auth.signInWithOtp({
         email: cleanEmail,
         options: {
-          emailRedirectTo: window.location.origin,
+          emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL}`,
         },
       });
       if (error) throw error;
@@ -69,7 +69,7 @@ export const LoginScreen: React.FC = () => {
       <div className="mx-auto max-w-md">
         <div className="rounded-3xl border border-[#E9E5F2] bg-white p-6 shadow-sm sm:p-8">
           <div className="flex items-center gap-3">
-            <img src="/icon.svg" alt="" className="h-12 w-12 rounded-2xl" />
+            <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="h-12 w-12 rounded-2xl" />
             <div>
               <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
                 Tô Dentro do Limite
