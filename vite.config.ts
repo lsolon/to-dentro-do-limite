@@ -5,10 +5,10 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
-// O app é publicado em https://approutinetech.com.br/todentrodolimite/
-const BASE = '/todentrodolimite/';
-
-export default defineConfig(() => {
+export default defineConfig(({command}) => {
+  // Produção: https://approutinetech.com.br/todentrodolimite/
+  // Desenvolvimento (inclusive o preview do AI Studio): raiz '/'
+  const BASE = command === 'build' ? '/todentrodolimite/' : '/';
   return {
     base: BASE,
     plugins: [

@@ -2,7 +2,7 @@
 
 App PWA para autônomos pessoa física (diaristas, manicures, professores, motoristas…) acompanharem o limite anual do **nanoempreendedor** (LC 214/2025, art. 26) e do **MEI** (LC 123/2006, limites da LC 238/2026). Público leigo: textos curtos, em português do Brasil, sem jargão.
 
-Este repositório é a **fonte da verdade**. O app não é mais editado no Google AI Studio.
+Este repositório é a **fonte da verdade**. O AI Studio continua ligado ao repositório só para acompanhar: ele faz Pull antes de qualquer edição, e um Push só depois de um Pull.
 
 ## Stack
 - React 19 + TypeScript + Vite 8 + Tailwind CSS 4 (`@tailwindcss/vite`)
@@ -14,7 +14,7 @@ Este repositório é a **fonte da verdade**. O app não é mais editado no Googl
 
 ## Comandos
 - `npm install` — instala dependências
-- `npm run dev` — servidor de desenvolvimento em http://localhost:5173/todentrodolimite/
+- `npm run dev` — servidor de desenvolvimento em http://localhost:3000/ (na raiz; a subpasta só vale no build)
 - `npm test` — testes (`node:test` via `tsx`) em `src/**/*.test.ts`
 - `npm run lint` — checagem de tipos
 - `npm run check` — lint + testes + build. **Rode antes de todo commit.**
