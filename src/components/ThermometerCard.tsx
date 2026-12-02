@@ -27,24 +27,32 @@ export const ThermometerCard: React.FC<ThermometerCardProps> = ({summary}) => {
       barClass: 'bg-red-600',
       badgeClass: 'bg-red-50 text-red-800 border-red-200',
       icon: Flame,
-      label: summary.exceededBy > 0 ? 'Passou do limite' : 'Limite quase cheio',
+      label: summary.isOverLimit ? 'Passou do limite' : 'Limite quase cheio',
     },
   }[summary.status];
 
   const StatusIcon = statusConfig.icon;
 
-  const mainSentence =
-    summary.exceededBy > 0
-      ? `Você já recebeu ${formatBRL(summary.totalYear)} em ${summary.year}. Passou ${formatBRL(summary.exceededBy)} do limite do ${summary.regimeLabel}.`
-      : `Você já recebeu ${formatBRL(summary.totalYear)} em ${summary.year}. Ainda cabem ${formatBRL(summary.remaining)} até o limite.`;
+  const hasAppRule = summary.appGrossYear > 0;
+  const avgLabel = hasAppRule ? 'que conta para o limite' : '';
+
+  const mainSentence = summary.isOverLimit
+    ? summary.exceededBy > 0
+      ? `Você passou ${formatBRL(summary.exceededBy)} do limite do ${summary.regimeLabel} de ${summary.year}.`
+      : `Você chegou ao limite do ${summary.regimeLabel} de ${summary.year}. No nanoempreendedor, chegar no limite já conta como passar.`
+    : `Você já recebeu ${formatBRL(summary.totalYear)} em ${summary.year}. Faltam ${formatBRL(summary.remaining)} para chegar ao limite.`;
+
+  const appSentence = hasAppRule
+    ? `Do aplicativo você recebeu ${formatBRL(summary.appGrossYear)}, mas só 25% disso conta para o limite. Por isso contam ${formatBRL(summary.countedYear)}.`
+    : null;
 
   let projectionSentence = 'Lance seus recebimentos para ver em qual mês você pode atingir o limite.';
   if (summary.alreadyExceededMonthIndex !== null) {
     projectionSentence = `Você ultrapassou o limite em ${MONTH_NAMES_PT[summary.alreadyExceededMonthIndex]}.`;
   } else if (summary.projectedExceedMonthIndex !== null) {
-    projectionSentence = `No ritmo atual (média dos últimos 3 meses de ${formatBRL(summary.recent3MonthAverage)}/mês), você passa do limite em ${MONTH_NAMES_PT[summary.projectedExceedMonthIndex]}.`;
+    projectionSentence = `No ritmo dos últimos 3 meses (${formatBRL(summary.recent3MonthAverage)} por mês ${avgLabel}), você passa do limite em ${MONTH_NAMES_PT[summary.projectedExceedMonthIndex]}.`;
   } else if (summary.recent3MonthAverage > 0) {
-    projectionSentence = `No ritmo atual (média de ${formatBRL(summary.recent3MonthAverage)}/mês), você termina ${summary.year} dentro do limite.`;
+    projectionSentence = `No ritmo dos últimos 3 meses (${formatBRL(summary.recent3MonthAverage)} por mês ${avgLabel}), você termina ${summary.year} dentro do limite.`;
   }
 
   return (
@@ -58,8 +66,13 @@ export const ThermometerCard: React.FC<ThermometerCardProps> = ({summary}) => {
             Limite {summary.regimeLabel} · {summary.year}
           </p>
           <p className="mt-1 text-3xl font-extrabold tracking-tight text-slate-900 tabular-nums sm:text-4xl">
-            {formatBRL(summary.totalYear)}
+            {formatBRL(summary.countedYear)}
           </p>
+          {hasAppRule && (
+            <p className="mt-0.5 text-sm font-semibold text-slate-600">
+              conta para o limite · recebido {formatBRL(summary.totalYear)}
+            </p>
+          )}
         </div>
 
         <div
@@ -114,14 +127,19 @@ export const ThermometerCard: React.FC<ThermometerCardProps> = ({summary}) => {
 
       <div className="mt-6 space-y-3 border-t border-[#E9E5F2] pt-5">
         <p className="text-base font-bold leading-snug text-slate-900 sm:text-lg">{mainSentence}</p>
+        {appSentence && <p className="text-sm leading-relaxed text-slate-700 sm:text-base">{appSentence}</p>}
         <p className="text-sm leading-relaxed text-slate-700 sm:text-base">{projectionSentence}</p>
       </div>
 
       <div className="mt-5 grid gap-3 sm:grid-cols-2">
         <div className="rounded-2xl bg-[#FAF9FC] p-4">
-          <p className="text-sm font-medium text-slate-600">Média que ainda cabe até dezembro</p>
+          <p className="text-sm font-medium text-slate-600">
+            {hasAppRule ? 'Quanto ainda pode contar por mês' : 'Quanto ainda cabe por mês'}
+          </p>
           <p className="mt-1 text-2xl font-extrabold text-[#6D28D9] tabular-nums">
-            {summary.remaining > 0 ? `${formatBRL(summary.monthlyBudgetRemaining)}/mês` : 'R$ 0,00/mês'}
+            {!summary.isOverLimit && summary.remaining > 0
+              ? `${formatBRL(summary.monthlyBudgetRemaining)}/mês`
+              : 'R$ 0,00/mês'}
           </p>
           <p className="mt-0.5 text-xs text-slate-500">
             Considerando {summary.remainingMonthsCount}{' '}

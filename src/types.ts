@@ -56,7 +56,8 @@ export interface AppSettings {
   referenceYear: number;
   limitesMEI: Record<string, number>;
   irpfMensal?: Record<string, IrpfMensalThreshold>;
-  cbsIbsRatePercent: number;
+  /** Alíquota CBS+IBS escolhida pelo usuário. Sem valor, vale a tabela por ano (DEFAULT_CBS_IBS_POR_ANO). */
+  cbsIbsRatePercent?: number;
   meiDasMonthly: number;
   monthlyCreditPurchasesDefault: number;
   notificationsEnabled: boolean;
@@ -122,9 +123,19 @@ export interface AnnualSummary {
   regimeLabel: 'MEI' | 'Nanoempreendedor';
   remaining: number;
   exceededBy: number;
+  /** Nano exige receita "inferior a" 50% do MEI: chegar exatamente no limite já é passar. */
+  isOverLimit: boolean;
   percentage: number;
   status: LimitStatus;
+  /** Quanto conta para o limite (corridas/entregas por aplicativo contam 25% no Nano). */
+  countedYear: number;
+  /** Total recebido de corridas/entregas por aplicativo (valor cheio). */
+  appGrossYear: number;
+  /** Recebido por mês (valor cheio). */
   monthlyTotals: number[];
+  /** Por mês, o que conta para o limite. */
+  monthlyCountedTotals: number[];
+  /** Soma acumulada do que conta para o limite. */
   cumulativeByMonth: number[];
   paymentBreakdown: PaymentBreakdownItem[];
   recent3MonthAverage: number;
@@ -137,6 +148,8 @@ export interface AnnualSummary {
 
 export interface TaxSimulationResult {
   annualRevenue: number;
+  /** Receita que conta para o limite do Nano. */
+  nanoCountedRevenue: number;
   nanoLimit: number;
   meiLimit: number;
   fitsNano: boolean;

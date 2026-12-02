@@ -263,7 +263,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <Calculator className="h-5 w-5 shrink-0 text-slate-700" aria-hidden="true" />
                   <div>
                     <div className="text-base font-bold text-slate-900">E se eu passar do limite?</div>
-                    <div className="text-sm text-slate-600">Compare Nano, MEI e CBS/IBS</div>
+                    <div className="text-sm text-slate-600">Veja o que muda em cada caminho</div>
                   </div>
                 </div>
                 {!isPro && onRequestProUpgrade ? (

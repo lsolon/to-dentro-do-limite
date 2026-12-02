@@ -48,7 +48,13 @@ export const PROFESSIONS: ProfessionMeta[] = [
     id: 'motorista',
     label: 'Motorista',
     emoji: '🚗',
-    defaultServices: ['Corrida particular', 'Viagem', 'Frete urbano', 'Diária motorista'],
+    // Os dois primeiros contam só 25% no limite do Nano (LC 214/2025, art. 26, § 10)
+    defaultServices: [
+      'Corrida por aplicativo',
+      'Entrega por aplicativo',
+      'Corrida particular',
+      'Frete particular',
+    ],
   },
   {
     id: 'outra',
@@ -121,12 +127,31 @@ export const DEFAULT_IRPF_MENSAL: Record<string, IrpfMensalThreshold> = {
   '2026': {isencaoAte: 5000, reducaoAte: 7350},
 };
 
+/**
+ * CBS + IBS estimados por ano (%), para quem passa do limite e fica como pessoa física.
+ * 2026: ano de teste (0,9% + 0,1%), sem recolhimento para quem cumpre as obrigações.
+ * 2027–2028: CBS na alíquota de referência calculada pelo TCU (11,3%) menos 0,1 p.p. + IBS de 0,1%.
+ *   O Senado fixa a referência até 15/12/2026 — revisar este valor depois disso.
+ * 2029–2033: o IBS sobe aos poucos; sem número oficial ainda, o app repete o último ano e avisa.
+ */
+export const DEFAULT_CBS_IBS_POR_ANO: Record<string, number> = {
+  '2026': 1,
+  '2027': 11.3,
+  '2028': 11.3,
+};
+
+/** Valores antigos que vinham como padrão e devem ser trocados ao carregar os ajustes salvos. */
+export const LEGACY_DEFAULTS = {
+  cbsIbsRatePercent: 26.5,
+  meiDasMonthly: 75.9,
+};
+
 export const DEFAULT_SETTINGS: AppSettings = {
   referenceYear: 2026,
   limitesMEI: {...DEFAULT_LIMITES_MEI},
   irpfMensal: {...DEFAULT_IRPF_MENSAL},
-  cbsIbsRatePercent: 26.5,
-  meiDasMonthly: 75.9,
+  // DAS de 2026 para prestador de serviço: R$ 81,05 de INSS (5% de R$ 1.621) + R$ 5,00 de ISS
+  meiDasMonthly: 86.05,
   monthlyCreditPurchasesDefault: 0,
   notificationsEnabled: false,
   monthlyReminderEnabled: true,

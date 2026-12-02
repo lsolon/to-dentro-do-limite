@@ -326,6 +326,14 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                     ? `Neste mês você recebeu ${formatBRL(regimeSummary.totalPeriod)}, dentro da faixa de redução gradual do IR mensal (até ${formatBRL(regimeSummary.pfThresholds.reducaoAte)}).`
                     : `Neste mês você recebeu ${formatBRL(regimeSummary.totalPeriod)}, acima da faixa de redução (${formatBRL(regimeSummary.pfThresholds.reducaoAte)}).`}
               </p>
+            ) : regimeSummary.regime === 'nano' &&
+              regimeSummary.totalPeriod > 0 &&
+              regimeSummary.remaining === 0 &&
+              regimeSummary.exceededBy === 0 ? (
+              <p>
+                Você chegou ao limite de {regimeSummary.year}. No nanoempreendedor, chegar no limite já conta como
+                passar.
+              </p>
             ) : regimeSummary.exceededBy > 0 ? (
               <p>
                 Você passou do limite de {regimeSummary.year} em{' '}
@@ -338,7 +346,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               </p>
             ) : (
               <p>
-                Ainda cabem <strong>{formatBRL(regimeSummary.remaining)}</strong> até o teto de{' '}
+                Faltam <strong>{formatBRL(regimeSummary.remaining)}</strong> para chegar ao limite de{' '}
                 {regimeSummary.year} — cerca de{' '}
                 <strong>{formatBRL(regimeSummary.monthlyBudgetRemaining)}/mês</strong> até dezembro.
               </p>
@@ -350,10 +358,9 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
             <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[var(--pro-border)] bg-[var(--pro-surface-2)] p-3.5 text-xs leading-relaxed text-[var(--pro-text)] tabular-nums">
               <ProIcon name="directions_car" className="mt-0.5 text-[18px] shrink-0 text-[var(--pro-primary)]" />
               <p>
-                <strong>Regra de motorista/entregador (LC 214/2025 art. 26 § 10):</strong> apenas 25%
-                do faturamento bruto conta para o limite do nanoempreendedor. Bruto no ano:{' '}
-                <strong>{formatBRL(regimeSummary.totalGrossYear)}</strong> · Considerado no teto (25%):{' '}
-                <strong>{formatBRL(regimeSummary.totalPeriod)}</strong>.
+                <strong>Corridas e entregas por aplicativo contam só 25%.</strong> Corrida ou frete particular
+                conta inteiro. Recebido no ano: <strong>{formatBRL(regimeSummary.totalGrossYear)}</strong> · Conta
+                para o limite: <strong>{formatBRL(regimeSummary.totalPeriod)}</strong>.
               </p>
             </div>
           )}
@@ -362,7 +369,12 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
           {regimeSummary.regime === 'pf' && (
             <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[var(--pro-border)] bg-[var(--pro-surface-2)] p-3.5 text-xs leading-relaxed text-[var(--pro-text-muted)]">
               <ProIcon name="info" className="mt-0.5 text-[18px] shrink-0 text-[var(--pro-primary)]" />
-              <p>Estimativa. O cálculo oficial é feito no Carnê-Leão Web, com suas deduções.</p>
+              <p>
+                Estimativa. O Imposto de Renda soma tudo o que você ganha no mês, inclusive salário de carteira
+                assinada. Os gastos do trabalho anotados no livro-caixa podem ser descontados. O carnê-leão vale para o
+                que você recebe de pessoas; empresas costumam descontar o imposto na hora de pagar. O cálculo oficial é
+                feito no Carnê-Leão Web.
+              </p>
             </div>
           )}
 
@@ -491,7 +503,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                       E se eu passar do limite?
                     </div>
                     <div className="text-xs text-[var(--pro-text-muted)]">
-                      Compare Nano, MEI e CBS/IBS
+                      Veja o que muda em cada caminho
                     </div>
                   </div>
                 </div>
