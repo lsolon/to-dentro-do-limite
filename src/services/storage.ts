@@ -1,13 +1,15 @@
-import {DEFAULT_LIMITES_MEI, DEFAULT_SETTINGS} from '../constants/professions';
+import {DEFAULT_IRPF_MENSAL, DEFAULT_LIMITES_MEI, DEFAULT_SETTINGS} from '../constants/professions';
 import {supabase} from '../lib/supabase';
 import type {
   AppData,
   AppSettings,
+  IrpfMensalThreshold,
   PaymentMethod,
   ProfessionId,
   PurchaseCategory,
   PurchaseInvoice,
   Receipt,
+  RegimeOption,
   UserProfile,
 } from '../types';
 import {decodificarChave} from '../utils/nfe';
@@ -37,6 +39,7 @@ export function createInitialAppData(): AppData {
     settings: {
       ...DEFAULT_SETTINGS,
       limitesMEI: {...DEFAULT_LIMITES_MEI},
+      irpfMensal: {...DEFAULT_IRPF_MENSAL},
       notifiedThresholds: {},
     },
   };
@@ -95,11 +98,14 @@ export function normalizeRecordUuid(rawId: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
+const VALID_REGIMES = new Set<RegimeOption>(['nano', 'mei', 'pf']);
+
 function sanitizeSettings(rawSettings: unknown): AppSettings {
   if (!rawSettings || typeof rawSettings !== 'object') {
     return {
       ...DEFAULT_SETTINGS,
       limitesMEI: {...DEFAULT_LIMITES_MEI},
+      irpfMensal: {...DEFAULT_IRPF_MENSAL},
       notifiedThresholds: {},
     };
   }
@@ -111,6 +117,24 @@ function sanitizeSettings(rawSettings: unknown): AppSettings {
     const num = Number(v);
     if (/^\d{4}$/.test(k) && Number.isFinite(num) && num > 0) {
       limitesMEI[k] = num;
+    }
+  }
+
+  const irpfRaw =
+    s.irpfMensal && typeof s.irpfMensal === 'object' ? (s.irpfMensal as Record<string, unknown>) : {};
+  const irpfMensal: Record<string, IrpfMensalThreshold> = {...DEFAULT_IRPF_MENSAL};
+  for (const [k, v] of Object.entries(irpfRaw)) {
+    if (!/^\d{4}$/.test(k) || !v || typeof v !== 'object') continue;
+    const obj = v as Record<string, unknown>;
+    const isencaoAte = Number(obj.isencaoAte);
+    const reducaoAte = Number(obj.reducaoAte);
+    if (
+      Number.isFinite(isencaoAte) &&
+      isencaoAte > 0 &&
+      Number.isFinite(reducaoAte) &&
+      reducaoAte >= isencaoAte
+    ) {
+      irpfMensal[k] = {isencaoAte, reducaoAte};
     }
   }
 
@@ -133,6 +157,7 @@ function sanitizeSettings(rawSettings: unknown): AppSettings {
   return {
     referenceYear: Number.isFinite(refYear) && refYear >= 2024 && refYear <= 2050 ? refYear : 2026,
     limitesMEI,
+    irpfMensal,
     cbsIbsRatePercent:
       Number.isFinite(cbsIbs) && cbsIbs >= 0 && cbsIbs <= 100
         ? cbsIbs
@@ -155,11 +180,19 @@ function sanitizeProfile(rawProfile: unknown): UserProfile {
   }
   const p = rawProfile as Record<string, unknown>;
   const prof = String(p.profession ?? 'diarista') as ProfessionId;
+  const regimes = Array.isArray(p.regimes)
+    ? Array.from(
+        new Set(
+          p.regimes.filter((r): r is RegimeOption => typeof r === 'string' && VALID_REGIMES.has(r as RegimeOption))
+        )
+      )
+    : undefined;
   return {
     name: typeof p.name === 'string' ? p.name : '',
     profession: VALID_PROFESSIONS.has(prof) ? prof : 'diarista',
     customProfession: typeof p.customProfession === 'string' ? p.customProfession : '',
     isMEI: Boolean(p.isMEI),
+    ...(regimes && regimes.length > 0 ? {regimes} : {}),
     onboardingCompleted: Boolean(p.onboardingCompleted),
   };
 }

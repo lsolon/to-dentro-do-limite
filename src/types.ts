@@ -17,11 +17,27 @@ export interface ProfessionMeta {
   defaultServices: string[];
 }
 
+export type PlanTier = 'gratis' | 'pro';
+
+export interface PlanoInfo {
+  plano: PlanTier;
+  valido_ate: string | null;
+  dias_restantes: number | null;
+}
+
+export type RegimeOption = 'nano' | 'mei' | 'pf';
+
+export interface IrpfMensalThreshold {
+  isencaoAte: number;
+  reducaoAte: number;
+}
+
 export interface UserProfile {
   name: string;
   profession: ProfessionId;
   customProfession: string;
   isMEI: boolean;
+  regimes?: RegimeOption[];
   onboardingCompleted: boolean;
 }
 
@@ -39,6 +55,7 @@ export interface Receipt {
 export interface AppSettings {
   referenceYear: number;
   limitesMEI: Record<string, number>;
+  irpfMensal?: Record<string, IrpfMensalThreshold>;
   cbsIbsRatePercent: number;
   meiDasMonthly: number;
   monthlyCreditPurchasesDefault: number;
@@ -133,6 +150,38 @@ export interface TaxSimulationResult {
   cbsIbsEffectivePercent: number;
 }
 
-export type AppTab = 'inicio' | 'extrato' | 'compras' | 'simulador' | 'aprenda' | 'config';
+export type AppTab =
+  | 'inicio'
+  | 'relatorios'
+  | 'extrato'
+  | 'compras'
+  | 'simulador'
+  | 'aprenda'
+  | 'config'
+  | 'admin';
 
 export type DemoProfileKey = 'diarista' | 'manicure' | 'professor';
+
+export interface AdminUserRow {
+  user_id: string;
+  email: string;
+  cadastrado_em: string;
+  email_confirmado: boolean;
+  primeiro_acesso: string | null;
+  ultimo_acesso: string | null;
+  total_acessos: number;
+  dias_ativos: number;
+  acessos_30d: number;
+  usos_ia_30d: number;
+  plano?: PlanTier;
+  pro_ate?: string | null;
+}
+
+export interface AdminDailyAccessRow {
+  dia: string;
+  usuarios_ativos: number;
+  acessos: number;
+  novos_usuarios: number;
+}
+
+

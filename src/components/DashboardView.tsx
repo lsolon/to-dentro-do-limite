@@ -1,12 +1,15 @@
-import React from 'react';
+import React, {useState} from 'react';
 import {
   AlertTriangle,
   ArrowRight,
   Calculator,
   CalendarCheck,
+  Crown,
+  Lock,
   Plus,
   Repeat,
   Sparkles,
+  X,
 } from 'lucide-react';
 import {getProfessionMeta, PAYMENT_METHOD_MAP} from '../constants/professions';
 import {DEMO_OPTIONS} from '../services/demoData';
@@ -20,6 +23,8 @@ interface DashboardViewProps {
   lastReceipt: Receipt | null;
   recentReceipts: Receipt[];
   showMonthlyReminderBanner: boolean;
+  isPro?: boolean;
+  onRequestProUpgrade?: (featureLabel: string) => void;
   onDismissReminder: () => void;
   onOpenNewReceipt: () => void;
   onRepeatLastReceipt: () => void;
@@ -33,12 +38,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   lastReceipt,
   recentReceipts,
   showMonthlyReminderBanner,
+  isPro = true,
+  onRequestProUpgrade,
   onDismissReminder,
   onOpenNewReceipt,
   onRepeatLastReceipt,
   onNavigate,
   onLoadDemo,
 }) => {
+  const [proBannerDismissed, setProBannerDismissed] = useState(false);
+
   const profMeta = getProfessionMeta(profile.profession);
   const professionLabel =
     profile.profession === 'outra' && profile.customProfession
@@ -67,6 +76,42 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <span>Lançar recebimento</span>
         </button>
       </div>
+
+      {/* Banner discreto do Pro (somente no Grátis, dispensável) */}
+      {!isPro && !proBannerDismissed && onRequestProUpgrade && (
+        <div
+          role="region"
+          aria-label="Conheça o plano Pro"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DDD6FE] bg-violet-50/70 px-4 py-3"
+        >
+          <button
+            type="button"
+            onClick={() => onRequestProUpgrade('Plano Pro completo')}
+            className="flex flex-1 items-center gap-2.5 text-left text-sm font-semibold text-slate-800 hover:text-[#5B21B6]"
+          >
+            <Crown className="h-4 w-4 shrink-0 text-[#6D28D9]" aria-hidden="true" />
+            <span>Conheça o Pro: relatórios para o contador e alertas do limite</span>
+          </button>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onRequestProUpgrade('Plano Pro completo')}
+              className="min-h-[36px] rounded-xl bg-white px-3 py-1 text-xs font-bold text-[#6D28D9] ring-1 ring-violet-200 hover:bg-violet-50"
+            >
+              Ver Pro
+            </button>
+            <button
+              type="button"
+              onClick={() => setProBannerDismissed(true)}
+              aria-label="Dispensar aviso do Plano Pro"
+              className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl text-slate-500 hover:bg-violet-100 hover:text-slate-800"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Lembrete mensal suave */}
       {showMonthlyReminderBanner && (
@@ -100,37 +145,60 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       )}
 
       {/* Alerta de faixa de limite (70%, 90%, 100%) */}
-      {summary.percentage >= 70 && (
-        <div
-          role="alert"
-          className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 ${
-            summary.percentage >= 100
-              ? 'border-red-200 bg-red-50 text-red-900'
-              : summary.percentage >= 90
+      {summary.percentage >= 70 &&
+        (isPro || !onRequestProUpgrade ? (
+          <div
+            role="alert"
+            className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 ${
+              summary.percentage >= 100
                 ? 'border-red-200 bg-red-50 text-red-900'
-                : 'border-amber-200 bg-amber-50 text-amber-900'
-          }`}
-        >
-          <div className="flex items-center gap-3">
-            <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
-            <p className="text-sm font-semibold sm:text-base">
-              {summary.percentage >= 100
-                ? `Atenção: você chegou a ${formatPercentBR(summary.percentage)} do limite de ${summary.year}. Veja o que muda no simulador.`
                 : summary.percentage >= 90
-                  ? `Alerta de 90%: você já usou ${formatPercentBR(summary.percentage)} do limite de ${summary.year}.`
-                  : `Aviso de 70%: você já usou ${formatPercentBR(summary.percentage)} do limite de ${summary.year}.`}
-            </p>
+                  ? 'border-red-200 bg-red-50 text-red-900'
+                  : 'border-amber-200 bg-amber-50 text-amber-900'
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <p className="text-sm font-semibold sm:text-base">
+                {summary.percentage >= 100
+                  ? `Atenção: você chegou a ${formatPercentBR(summary.percentage)} do limite de ${summary.year}. Veja o que muda no simulador.`
+                  : summary.percentage >= 90
+                    ? `Alerta de 90%: você já usou ${formatPercentBR(summary.percentage)} do limite de ${summary.year}.`
+                    : `Aviso de 70%: você já usou ${formatPercentBR(summary.percentage)} do limite de ${summary.year}.`}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('simulador')}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-sm font-bold text-slate-900 shadow-xs ring-1 ring-slate-200 hover:bg-slate-50"
+            >
+              <span>Simular: E se eu passar?</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
           </div>
+        ) : (
           <button
             type="button"
-            onClick={() => onNavigate('simulador')}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-sm font-bold text-slate-900 shadow-xs ring-1 ring-slate-200 hover:bg-slate-50"
+            onClick={() => onRequestProUpgrade('Alertas de 70%, 90% e 100% do limite')}
+            className="flex w-full flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DDD6FE] bg-white px-4 py-3.5 text-left hover:bg-violet-50/50"
           >
-            <span>Simular: E se eu passar?</span>
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            <div className="flex items-center gap-3">
+              <Lock className="h-5 w-5 shrink-0 text-[#6D28D9]" aria-hidden="true" />
+              <div>
+                <p className="text-sm font-bold text-slate-900">
+                  Alertas automáticos de 70%, 90% e 100% do limite
+                </p>
+                <p className="text-xs text-slate-600">
+                  Recurso do plano Pro para avisar antes de ultrapassar o teto anual.
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-[#6D28D9]">
+              <Lock className="h-3 w-3" aria-hidden="true" />
+              <span>Pro</span>
+            </span>
           </button>
-        </div>
-      )}
+        ))}
 
       {/* Grid principal: Termômetro + Ações rápidas */}
       <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
@@ -182,7 +250,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
               <button
                 type="button"
-                onClick={() => onNavigate('simulador')}
+                onClick={() => {
+                  if (!isPro && onRequestProUpgrade) {
+                    onRequestProUpgrade('Simulador "E se eu passar do limite?"');
+                    return;
+                  }
+                  onNavigate('simulador');
+                }}
                 className="flex min-h-[56px] w-full items-center justify-between gap-3 rounded-2xl border border-[#E9E5F2] bg-[#FAF9FC] px-4 py-3 text-left transition-colors hover:bg-slate-100"
               >
                 <div className="flex items-center gap-3">
@@ -192,7 +266,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <div className="text-sm text-slate-600">Compare Nano, MEI e CBS/IBS</div>
                   </div>
                 </div>
-                <ArrowRight className="h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />
+                {!isPro && onRequestProUpgrade ? (
+                  <Lock className="h-4 w-4 shrink-0 text-[#6D28D9]" aria-hidden="true" />
+                ) : (
+                  <ArrowRight className="h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />
+                )}
               </button>
             </div>
           </section>

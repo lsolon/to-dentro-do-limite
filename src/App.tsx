@@ -1,31 +1,9 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {Session} from '@supabase/supabase-js';
-import {
-  BookOpen,
-  Calculator,
-  FileSpreadsheet,
-  Home,
-  Loader2,
-  Plus,
-  QrCode,
-  Settings as SettingsIcon,
-  WifiOff,
-} from 'lucide-react';
-import {AppFooter} from './components/AppFooter';
-import {ComprasComNotaView} from './components/ComprasComNotaView';
-import {DashboardView} from './components/DashboardView';
-import {ExtratoChartsView} from './components/ExtratoChartsView';
-import {LearnView} from './components/LearnView';
-import {LoginScreen} from './components/LoginScreen';
-import {MigrationPromptModal} from './components/MigrationPromptModal';
-import {Onboarding} from './components/Onboarding';
-import {PrintReport} from './components/PrintReport';
-import {PWAInstallButton} from './components/PWAInstallButton';
-import {ReceiptModal} from './components/ReceiptModal';
-import {SettingsView} from './components/SettingsView';
-import {SimulatorView} from './components/SimulatorView';
-import {getProfessionMeta} from './constants/professions';
+import {AppRouter} from './AppRouter';
+import {PlanoProvider} from './contexts/PlanoContext';
 import {useOnlineStatus} from './hooks/usePWAInstall';
+import {checkIsAdmin, registerUserAccess} from './services/admin';
 import {buildDemoProfileAndReceipts} from './services/demoData';
 import {checkAndTriggerThresholdNotification, checkMonthlyReminder} from './services/notifications';
 import {
@@ -56,22 +34,9 @@ import type {
   Receipt,
   UserProfile,
 } from './types';
+import {cleanAuthParamsFromBrowserUrl} from './utils/auth';
 import {calculateAnnualSummary, filterReceiptsByYear, parseReceiptYear} from './utils/calculations';
 import {formatBRL, getTodayISO} from './utils/format';
-
-const NAV_ITEMS: Array<{
-  id: AppTab;
-  label: string;
-  mobileLabel: string;
-  icon: React.ComponentType<{className?: string}>;
-}> = [
-  {id: 'inicio', label: 'Início', mobileLabel: 'Início', icon: Home},
-  {id: 'extrato', label: 'Extrato', mobileLabel: 'Extrato', icon: FileSpreadsheet},
-  {id: 'compras', label: 'Compras com nota', mobileLabel: 'Compras', icon: QrCode},
-  {id: 'simulador', label: 'Simular', mobileLabel: 'Simular', icon: Calculator},
-  {id: 'aprenda', label: 'Aprenda', mobileLabel: 'Aprenda', icon: BookOpen},
-  {id: 'config', label: 'Ajustes', mobileLabel: 'Ajustes', icon: SettingsIcon},
-];
 
 export default function App() {
   const [authLoading, setAuthLoading] = useState(Boolean(supabase));
@@ -90,10 +55,18 @@ export default function App() {
   const [migratingLegacy, setMigratingLegacy] = useState(false);
   const [migrationError, setMigrationError] = useState('');
 
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminChecked, setAdminChecked] = useState(false);
+  const [hashWantsAdmin, setHashWantsAdmin] = useState(
+    () => typeof window !== 'undefined' && window.location.hash === '#admin'
+  );
+  const [passwordRecoveryMode, setPasswordRecoveryMode] = useState(false);
+
   const isOnline = useOnlineStatus();
   const dataRef = useRef(data);
   dataRef.current = data;
   const promptedMigrationUserRef = useRef<string | null>(null);
+  const registeredAccessUserRef = useRef<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -102,7 +75,7 @@ export default function App() {
     }, 3500);
   }, []);
 
-  // Autenticação via Supabase Auth
+  // Autenticação via Supabase Auth (onAuthStateChange como fonte única)
   useEffect(() => {
     if (!supabase) {
       setAuthLoading(false);
@@ -110,22 +83,23 @@ export default function App() {
     }
 
     let mounted = true;
-    supabase.auth
-      .getSession()
-      .then(({data: res}) => {
-        if (!mounted) return;
-        setSession(res.session ?? null);
-        setAuthLoading(false);
-      })
-      .catch(() => {
-        if (!mounted) return;
-        setAuthLoading(false);
-      });
-
-    const {data: listener} = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const {data: listener} = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!mounted) return;
       setSession(nextSession ?? null);
       setAuthLoading(false);
+
+      if (event === 'PASSWORD_RECOVERY') {
+        setPasswordRecoveryMode(true);
+      } else if (event === 'SIGNED_OUT') {
+        setPasswordRecoveryMode(false);
+      }
+
+      if (nextSession) {
+        cleanAuthParamsFromBrowserUrl();
+        if (window.location.hash === '#admin') {
+          setHashWantsAdmin(true);
+        }
+      }
     });
 
     return () => {
@@ -133,6 +107,76 @@ export default function App() {
       listener.subscription.unsubscribe();
     };
   }, []);
+
+  // Escuta mudanças na rota #admin
+  useEffect(() => {
+    const handleHashChange = () => {
+      if (window.location.hash === '#admin') {
+        setHashWantsAdmin(true);
+      } else if (activeTab === 'admin') {
+        setActiveTab('inicio');
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, [activeTab]);
+
+  // Registra acesso e verifica papel admin ao autenticar
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (!userId) {
+      setIsAdmin(false);
+      setAdminChecked(false);
+      registeredAccessUserRef.current = null;
+      return;
+    }
+
+    let cancelled = false;
+    setAdminChecked(false);
+
+    if (registeredAccessUserRef.current !== userId) {
+      registeredAccessUserRef.current = userId;
+      void registerUserAccess();
+    }
+
+    checkIsAdmin()
+      .then((adminFlag) => {
+        if (cancelled) return;
+        setIsAdmin(adminFlag);
+        setAdminChecked(true);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setIsAdmin(false);
+        setAdminChecked(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.user?.id]);
+
+  // Protege a rota #admin contra usuários comuns
+  useEffect(() => {
+    if (!session?.user?.id || !adminChecked) return;
+    if (hashWantsAdmin || activeTab === 'admin') {
+      if (!isAdmin) {
+        setHashWantsAdmin(false);
+        if (window.location.hash === '#admin') {
+          window.history.replaceState(
+            null,
+            '',
+            `${window.location.pathname}${window.location.search}`
+          );
+        }
+        setActiveTab('inicio');
+        showToast('Acesso restrito');
+      } else if (hashWantsAdmin) {
+        setHashWantsAdmin(false);
+        setActiveTab('admin');
+      }
+    }
+  }, [session?.user?.id, adminChecked, isAdmin, hashWantsAdmin, activeTab, showToast]);
 
   // Carrega dados da conta (Supabase ou cache offline) ao autenticar
   useEffect(() => {
@@ -283,7 +327,23 @@ export default function App() {
   }, [data.profile.onboardingCompleted, data.settings, session?.user?.id, dataLoading]);
 
   const handleNavigate = (tab: AppTab) => {
+    if (tab === 'admin' && !isAdmin) {
+      showToast('Acesso restrito');
+      setActiveTab('inicio');
+      return;
+    }
     setActiveTab(tab);
+    if (tab === 'admin') {
+      if (window.location.hash !== '#admin') {
+        window.history.replaceState(null, '', '#admin');
+      }
+    } else if (window.location.hash === '#admin') {
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${window.location.search}`
+      );
+    }
     window.scrollTo({top: 0, behavior: 'instant' as ScrollBehavior});
   };
 
@@ -615,8 +675,19 @@ export default function App() {
     }
     setSession(null);
     setData(createInitialAppData());
+    setIsAdmin(false);
+    setAdminChecked(false);
+    setHashWantsAdmin(false);
+    if (window.location.hash === '#admin') {
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${window.location.search}`
+      );
+    }
     setActiveTab('inicio');
     promptedMigrationUserRef.current = null;
+    registeredAccessUserRef.current = null;
   };
 
   const handleDeleteAccount = async () => {
@@ -626,276 +697,110 @@ export default function App() {
     setSession(null);
     setData(createInitialAppData());
     setLegacyLocalData(null);
+    setIsAdmin(false);
+    setAdminChecked(false);
+    setHashWantsAdmin(false);
+    if (window.location.hash === '#admin') {
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${window.location.search}`
+      );
+    }
     setActiveTab('inicio');
     promptedMigrationUserRef.current = null;
+    registeredAccessUserRef.current = null;
   };
 
-  if (authLoading || dataLoading) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#FAF9FC] px-4 text-slate-800">
-        <Loader2 className="h-9 w-9 animate-spin text-[#6D28D9]" aria-hidden="true" />
-        <p className="mt-3 text-base font-bold">
-          {authLoading ? 'Verificando sua conta...' : 'Carregando seus dados...'}
-        </p>
-      </div>
-    );
-  }
-
-  if (!session) {
-    return <LoginScreen />;
-  }
-
-  if (!data.profile.onboardingCompleted) {
-    return (
-      <>
-        <Onboarding
-          initialProfile={data.profile}
-          referenceYear={data.settings.referenceYear}
-          onComplete={handleCompleteOnboarding}
-          onLoadDemo={handleLoadDemo}
-        />
-        <MigrationPromptModal
-          legacyData={showMigrationModal ? legacyLocalData : null}
-          migrating={migratingLegacy}
-          errorMsg={migrationError}
-          onConfirmMigrate={handleConfirmMigration}
-          onKeepLocal={() => setShowMigrationModal(false)}
-        />
-      </>
-    );
-  }
-
-  const profMeta = getProfessionMeta(data.profile.profession);
+  const handleAdminAccessDenied = useCallback(() => {
+    setIsAdmin(false);
+    setHashWantsAdmin(false);
+    if (window.location.hash === '#admin') {
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${window.location.search}`
+      );
+    }
+    setActiveTab('inicio');
+    showToast('Acesso restrito');
+  }, [showToast]);
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#FAF9FC] text-slate-900">
-      {/* Versão imprimível (visível somente no print / PDF) */}
-      <PrintReport
-        profile={data.profile}
+    <PlanoProvider
+      userId={session?.user?.id ?? null}
+      isAdmin={isAdmin}
+      adminChecked={adminChecked}
+    >
+      <AppRouter
+        authLoading={authLoading}
+        dataLoading={dataLoading}
+        session={session}
+        passwordRecoveryMode={passwordRecoveryMode}
+        hashWantsAdmin={hashWantsAdmin}
+        adminChecked={adminChecked}
+        isAdmin={isAdmin}
+        data={data}
         summary={summary}
         yearReceipts={yearReceipts}
         yearInvoices={yearInvoices}
-        supplierAliases={data.supplierAliases}
+        lastReceipt={lastReceipt}
+        recentReceipts={sortedRecentReceipts}
+        activeTab={activeTab}
+        isOnline={isOnline}
+        toast={toast}
+        pendingSyncCount={pendingSyncCount}
+        legacyLocalData={legacyLocalData}
+        showMigrationModal={showMigrationModal}
+        migratingLegacy={migratingLegacy}
+        migrationError={migrationError}
+        showMonthlyReminderBanner={showMonthlyReminderBanner}
+        modalOpen={modalOpen}
+        editingReceipt={editingReceipt}
+        onNavigate={handleNavigate}
+        onCompleteOnboarding={handleCompleteOnboarding}
+        onLoadDemo={handleLoadDemo}
+        onDismissReminder={() => setShowMonthlyReminderBanner(false)}
+        onOpenNewReceipt={() => {
+          setEditingReceipt(null);
+          setModalOpen(true);
+        }}
+        onEditReceipt={(r) => {
+          setEditingReceipt(r);
+          setModalOpen(true);
+        }}
+        onCloseReceiptModal={() => {
+          setModalOpen(false);
+          setEditingReceipt(null);
+        }}
+        onSaveReceipt={handleSaveReceipt}
+        onRepeatLastReceipt={handleRepeatLastReceipt}
+        onDeleteReceipt={handleDeleteReceipt}
+        onAddInvoice={handleAddInvoice}
+        onDeleteInvoice={handleDeleteInvoice}
+        onSaveSupplierAlias={handleSaveSupplierAlias}
+        onUpdateProfile={handleUpdateProfile}
+        onUpdateSettings={handleUpdateSettings}
+        onRestoreBackup={handleRestoreBackup}
+        onWipeAllData={handleWipeAllData}
+        onSignOutAndClearDevice={handleSignOutAndClearDevice}
+        onDeleteAccount={handleDeleteAccount}
+        onOpenMigrationPrompt={() => {
+          setMigrationError('');
+          setShowMigrationModal(true);
+        }}
+        onConfirmMigration={handleConfirmMigration}
+        onKeepLocalMigration={() => setShowMigrationModal(false)}
+        onAdminAccessDenied={handleAdminAccessDenied}
+        onPasswordRecoverySuccess={() => {
+          setPasswordRecoveryMode(false);
+          showToast('Nova senha salva com sucesso!');
+        }}
+        onPasswordRecoveryCancel={async () => {
+          setPasswordRecoveryMode(false);
+          await handleSignOutAndClearDevice();
+        }}
       />
-
-      <div className="no-print pb-24 md:pb-10">
-        {/* Top Bar (3 zonas no desktop; compacto e não fixo no mobile) */}
-        <header className="border-b border-[#E9E5F2] bg-white">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-4 py-3 sm:px-6">
-            {/* Zona 1: Brand wordmark */}
-            <button
-              type="button"
-              onClick={() => handleNavigate('inicio')}
-              className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0"
-            >
-              <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="h-8 w-8 rounded-lg" />
-              <span className="text-lg font-extrabold tracking-tight text-slate-900">
-                Tô Dentro do Limite
-              </span>
-            </button>
-
-            {/* Zona 2: Nav links (desktop) */}
-            <nav aria-label="Navegação principal" className="hidden md:flex items-center gap-6">
-              {NAV_ITEMS.map((item) => {
-                const active = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => handleNavigate(item.id)}
-                    aria-current={active ? 'page' : undefined}
-                    className={`min-h-[40px] px-1 text-sm font-bold whitespace-nowrap shrink-0 transition-colors ${
-                      active
-                        ? 'border-b-2 border-[#6D28D9] text-[#6D28D9]'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </nav>
-
-            {/* Zona 3: 1 ação primária (desktop) / instalar no mobile se disponível */}
-            <div className="flex items-center gap-2 shrink-0">
-              <div className="md:hidden">
-                <PWAInstallButton variant="compact" />
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingReceipt(null);
-                  setModalOpen(true);
-                }}
-                className="hidden md:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#6D28D9] px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-[#5B21B6] whitespace-nowrap shrink-0"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>Lançar</span>
-              </button>
-            </div>
-          </div>
-        </header>
-
-        {/* Indicador offline */}
-        {!isOnline && (
-          <div
-            role="status"
-            className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-center text-sm font-semibold text-amber-900"
-          >
-            <WifiOff className="mr-1.5 inline h-4 w-4" aria-hidden="true" />
-            Você está sem internet. Seus dados continuam salvos aqui, mas a leitura com IA precisa de conexão.
-          </div>
-        )}
-
-        {/* Toast de confirmação */}
-        {toast && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="mx-auto mt-4 max-w-6xl px-4 sm:px-6"
-          >
-            <div className="rounded-2xl bg-slate-900 px-4 py-3 text-sm font-bold text-white shadow-md">
-              {toast}
-            </div>
-          </div>
-        )}
-
-        <main className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
-          {activeTab === 'inicio' && (
-            <DashboardView
-              profile={data.profile}
-              summary={summary}
-              lastReceipt={lastReceipt}
-              recentReceipts={sortedRecentReceipts}
-              showMonthlyReminderBanner={showMonthlyReminderBanner}
-              onDismissReminder={() => setShowMonthlyReminderBanner(false)}
-              onOpenNewReceipt={() => {
-                setEditingReceipt(null);
-                setModalOpen(true);
-              }}
-              onRepeatLastReceipt={handleRepeatLastReceipt}
-              onNavigate={handleNavigate}
-              onLoadDemo={handleLoadDemo}
-            />
-          )}
-
-          {activeTab === 'extrato' && (
-            <ExtratoChartsView
-              profile={data.profile}
-              summary={summary}
-              yearReceipts={yearReceipts}
-              yearInvoices={yearInvoices}
-              supplierAliases={data.supplierAliases}
-              onEditReceipt={(r) => {
-                setEditingReceipt(r);
-                setModalOpen(true);
-              }}
-              onDeleteReceipt={handleDeleteReceipt}
-            />
-          )}
-
-          {activeTab === 'compras' && (
-            <ComprasComNotaView
-              referenceYear={data.settings.referenceYear}
-              allInvoices={data.invoices}
-              yearInvoices={yearInvoices}
-              supplierAliases={data.supplierAliases}
-              onAddInvoice={handleAddInvoice}
-              onDeleteInvoice={handleDeleteInvoice}
-              onSaveSupplierAlias={handleSaveSupplierAlias}
-            />
-          )}
-
-          {activeTab === 'simulador' && (
-            <SimulatorView
-              summary={summary}
-              settings={data.settings}
-              yearInvoices={yearInvoices}
-            />
-          )}
-
-          {activeTab === 'aprenda' && <LearnView />}
-
-          {activeTab === 'config' && (
-            <SettingsView
-              data={data}
-              userEmail={session.user.email}
-              pendingSyncCount={pendingSyncCount}
-              hasLegacyLocalData={Boolean(legacyLocalData)}
-              onUpdateProfile={handleUpdateProfile}
-              onUpdateSettings={handleUpdateSettings}
-              onRestoreBackup={handleRestoreBackup}
-              onWipeAllData={handleWipeAllData}
-              onSignOutAndClearDevice={handleSignOutAndClearDevice}
-              onDeleteAccount={handleDeleteAccount}
-              onOpenMigrationPrompt={() => {
-                setMigrationError('');
-                setShowMigrationModal(true);
-              }}
-            />
-          )}
-
-          <AppFooter />
-        </main>
-
-        {/* Botão flutuante + (mobile e acessível também em telas menores) */}
-        <button
-          type="button"
-          onClick={() => {
-            setEditingReceipt(null);
-            setModalOpen(true);
-          }}
-          aria-label="Lançar recebimento"
-          className="fixed right-4 bottom-[72px] z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#6D28D9] text-white shadow-lg shadow-violet-900/25 transition-transform hover:bg-[#5B21B6] active:scale-95 md:hidden"
-        >
-          <Plus className="h-7 w-7" aria-hidden="true" />
-        </button>
-
-        {/* Barra de navegação inferior no mobile (h-14 = 56px, dentro do teto de 15%) */}
-        <nav
-          aria-label="Navegação inferior"
-          className="fixed right-0 bottom-0 left-0 z-40 grid h-14 grid-cols-6 border-t border-[#E9E5F2] bg-white/95 backdrop-blur-md md:hidden"
-        >
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleNavigate(item.id)}
-                aria-label={item.label}
-                aria-current={active ? 'page' : undefined}
-                className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors ${
-                  active ? 'text-[#6D28D9]' : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <Icon className="h-5 w-5" aria-hidden="true" />
-                <span className="whitespace-nowrap">{item.mobileLabel}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        <ReceiptModal
-          isOpen={modalOpen}
-          editingReceipt={editingReceipt}
-          professionServices={profMeta.defaultServices}
-          onClose={() => {
-            setModalOpen(false);
-            setEditingReceipt(null);
-          }}
-          onSave={handleSaveReceipt}
-        />
-
-        <MigrationPromptModal
-          legacyData={showMigrationModal ? legacyLocalData : null}
-          migrating={migratingLegacy}
-          errorMsg={migrationError}
-          onConfirmMigrate={handleConfirmMigration}
-          onKeepLocal={() => setShowMigrationModal(false)}
-        />
-      </div>
-    </div>
+    </PlanoProvider>
   );
 }
