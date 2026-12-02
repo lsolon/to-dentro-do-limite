@@ -2,6 +2,7 @@ import React from 'react';
 import {BookOpen, ExternalLink} from 'lucide-react';
 import {DEFAULT_LIMITES_MEI} from '../constants/professions';
 import {formatBRL} from '../utils/format';
+import {ShareAppButton} from './ShareAppButton';
 
 interface FaqItem {
   question: string;
@@ -149,6 +150,16 @@ export const LearnView: React.FC = () => {
           </article>
         ))}
       </div>
+
+      <section className="rounded-3xl border border-[#E9E5F2] bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-extrabold text-slate-900">Conhece alguém que trabalha por conta própria?</h2>
+        <p className="mt-1 text-base text-slate-600">
+          Diarista, manicure, motorista, professor particular... Mande o app para essa pessoa também.
+        </p>
+        <div className="mt-4">
+          <ShareAppButton />
+        </div>
+      </section>
 
       <section className="rounded-3xl border border-[#E9E5F2] bg-[#FAF9FC] p-6">
         <h2 className="text-base font-extrabold text-slate-900">De onde vêm essas informações</h2>
