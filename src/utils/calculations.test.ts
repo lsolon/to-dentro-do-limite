@@ -392,3 +392,33 @@ test('getActiveRegimesForProfile, formatRegimesLabel e buildRelatoriosData funci
   assert.equal(rel.rows[11].competenciaLabel, 'Dezembro (em aberto)');
   assert.equal(rel.rows[11].isOpenMonth, true);
 });
+
+test('total do mês atual aparece no resumo do grátis e do Pro', () => {
+  const settings: AppSettings = {...DEFAULT_SETTINGS, referenceYear: 2026};
+  const mk = (id: string, amount: number, date: string): Receipt => ({
+    id,
+    amount,
+    date,
+    paymentMethod: 'pix',
+    client: '',
+    service: 'Faxina',
+    createdAt: `${date}T00:00:00Z`,
+  });
+  const receipts = [mk('1', 200, '2026-12-01'), mk('2', 150, '2026-12-02'), mk('3', 900, '2026-11-20')];
+  const today = new Date(2026, 11, 2);
+
+  const free = calculateAnnualSummary(receipts, settings, {isMEI: false}, today);
+  assert.equal(free.currentMonthIndex, 11);
+  assert.equal(free.currentMonthTotal, 350);
+  assert.equal(free.currentMonthCount, 2);
+
+  const pro = calculateProRegimeSummary(
+    receipts,
+    settings,
+    {isMEI: false, profession: 'diarista', customProfession: ''},
+    'nano',
+    today
+  );
+  assert.equal(pro.currentMonthGross, 350);
+  assert.equal(pro.currentMonthCount, 2);
+});

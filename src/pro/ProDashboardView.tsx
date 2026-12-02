@@ -379,8 +379,26 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
             </div>
           )}
 
+          {/* Recebido no mês atual */}
+          <div className="mt-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-1 rounded-xl border border-[var(--pro-border)] bg-[var(--pro-surface-1)] p-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--pro-text-muted)]">
+                Recebido em {MONTH_NAMES_PT[regimeSummary.currentMonthIndex]}
+                {regimeSummary.year !== new Date().getFullYear() ? ` de ${regimeSummary.year}` : ''}
+              </p>
+              <p className="font-pro-display mt-1 text-2xl font-bold text-[var(--pro-text)] tabular-nums">
+                {formatBRL(regimeSummary.currentMonthGross)}
+              </p>
+            </div>
+            <p className="text-xs text-[var(--pro-text-muted)]">
+              {regimeSummary.currentMonthCount === 0
+                ? 'Nenhum lançamento neste mês ainda'
+                : `${regimeSummary.currentMonthCount} ${regimeSummary.currentMonthCount === 1 ? 'lançamento' : 'lançamentos'}`}
+            </p>
+          </div>
+
           {/* 2 subcards de acompanhamento */}
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
             {regimeSummary.regime === 'pf' ? (
               <>
                 <div className="rounded-xl border border-[var(--pro-border)] bg-[var(--pro-surface-1)] p-4">

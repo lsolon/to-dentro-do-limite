@@ -297,6 +297,10 @@ export function calculateAnnualSummary(
     monthlyBudgetRemaining,
     remainingMonthsCount,
     receiptCount: yearReceipts.length,
+    currentMonthIndex,
+    currentMonthTotal: monthlyTotals[currentMonthIndex] ?? 0,
+    currentMonthCount: yearReceipts.filter((r) => parseReceiptMonthIndex(r.date) === currentMonthIndex)
+      .length,
   };
 }
 
@@ -373,6 +377,9 @@ export interface ProRegimeSummary {
   pfBand: PfTaxBand;
   pfBandLabel: 'Faixa isenta' | 'Faixa de redução' | 'Acima da faixa';
   receiptCount: number;
+  /** Recebido no mês atual (valor cheio) e quantos lançamentos. */
+  currentMonthGross: number;
+  currentMonthCount: number;
 }
 
 export type RelatorioRegimeFilter = 'todos' | 'mei' | 'nano' | 'pf';
@@ -506,6 +513,10 @@ export function calculateProRegimeSummary(
   const refYearCurrent = referenceDate.getFullYear();
   const currentMonthIndex =
     year === refYearCurrent ? referenceDate.getMonth() : year < refYearCurrent ? 11 : 0;
+  const currentMonthGross = monthlyGrossTotals[currentMonthIndex] ?? 0;
+  const currentMonthCount = yearReceipts.filter(
+    (r) => parseReceiptMonthIndex(r.date) === currentMonthIndex
+  ).length;
 
   if (regime === 'pf') {
     const monthAmount = monthlyGrossTotals[currentMonthIndex] ?? 0;
@@ -558,7 +569,9 @@ export function calculateProRegimeSummary(
       pfThresholds,
       pfBand,
       pfBandLabel,
-      receiptCount: yearReceipts.filter((r) => parseReceiptMonthIndex(r.date) === currentMonthIndex).length,
+      receiptCount: currentMonthCount,
+      currentMonthGross,
+      currentMonthCount,
     };
   }
 
@@ -640,6 +653,8 @@ export function calculateProRegimeSummary(
     pfBand: 'isenta',
     pfBandLabel: 'Faixa isenta',
     receiptCount: yearReceipts.length,
+    currentMonthGross,
+    currentMonthCount,
   };
 }
 
