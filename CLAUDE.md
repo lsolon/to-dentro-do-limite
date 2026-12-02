@@ -46,4 +46,4 @@ Este repositório é a **fonte da verdade**. O app não é mais editado no Googl
 - Commits pequenos, mensagem em português, descrevendo o porquê.
 
 ## Deploy
-Push na `main` → GitHub Actions (`.github/workflows/deploy.yml`) roda `npm run check`, gera `dist/` e envia por rsync para `/var/www/todentrodolimite/` na VPS. Os blocos do Nginx (dentro do server de approutinetech.com.br) estão em `deploy/nginx-todentrodolimite.conf`.
+Push na `main` → GitHub Actions (`.github/workflows/deploy.yml`) roda `npm run check`, gera `dist/` e envia por rsync para `/var/www/todentrodolimite/` na VPS. Os blocos do Nginx (dentro do server de approutinetech.com.br) estão em `deploy/nginx-todentrodolimite.conf`; `deploy/instalar-na-vps.sh` prepara a VPS (pasta, snippet e include, com teste e rollback).
