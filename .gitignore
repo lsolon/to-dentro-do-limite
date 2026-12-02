@@ -9,3 +9,6 @@ coverage/
 .env.*.local
 .env*
 !.env.example
+
+# gerado pelo vite-plugin-pwa em modo dev
+dev-dist/

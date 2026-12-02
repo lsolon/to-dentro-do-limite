@@ -1,0 +1,47 @@
+# Tô Dentro do Limite — instruções para o Claude
+
+App PWA para autônomos pessoa física (diaristas, manicures, professores, motoristas…) acompanharem o limite anual do **nanoempreendedor** (LC 214/2025, art. 26) e do **MEI** (LC 123/2006, limites da LC 238/2026). Público leigo: textos curtos, em português do Brasil, sem jargão.
+
+Este repositório é a **fonte da verdade**. O app não é mais editado no Google AI Studio.
+
+## Stack
+- React 19 + TypeScript + Vite 8 + Tailwind CSS 4 (`@tailwindcss/vite`)
+- PWA com `vite-plugin-pwa` (service worker gerado no build)
+- Supabase (Auth por link mágico, Postgres, Storage, Edge Functions) — somente chave **publishable** no front
+- Sem servidor Node próprio: o build (`dist/`) é estático e servido pelo Nginx da VPS
+
+## Comandos
+- `npm install` — instala dependências
+- `npm run dev` — servidor de desenvolvimento (porta 5173)
+- `npm test` — testes (`node:test` via `tsx`) em `src/**/*.test.ts`
+- `npm run lint` — checagem de tipos
+- `npm run check` — lint + testes + build. **Rode antes de todo commit.**
+
+## Variáveis de ambiente (`.env`, nunca commitar)
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_PUBLISHABLE_KEY`
+
+## Estrutura
+- `src/App.tsx` — estado global, autenticação e navegação por abas (`AppTab`)
+- `src/components/` — uma view por aba (`DashboardView`, `ExtratoChartsView`, `ComprasComNotaView`, `SimulatorView`, `LearnView`, `SettingsView`) + modais
+- `src/utils/calculations.ts` — **regra de negócio do limite** (resumo anual, projeção, simulador). Toda mudança aqui exige teste em `calculations.test.ts`.
+- `src/utils/nfe.ts` — decodificação da chave de 44 dígitos da NFC-e/NF-e
+- `src/services/storage.ts` — sincronização com Supabase + cache/fila offline no localStorage
+- `src/services/ai.ts` — chamadas à Edge Function `tdl-gemini` (leitura de texto/foto). Sempre com fallback para preenchimento manual.
+- `src/constants/professions.ts` — profissões, limites padrão por ano e parâmetros do simulador
+
+## Supabase (tabelas com prefixo `tdl_`)
+- `tdl_recebimentos`, `tdl_notas`, `tdl_config`; bucket privado `tdl-notas` (pasta `{user_id}/`); RPC `tdl_apagar_meus_dados()`
+- RLS obrigatório em toda tabela: cada usuário só lê/escreve as próprias linhas. O front nunca envia `user_id`.
+- Mudanças de banco vão em `supabase/migrations/` (SQL versionado), nunca só pelo painel.
+
+## Regras
+- Textos de interface em pt-BR, linguagem simples, botões com no mínimo 48px de altura.
+- Valores monetários sempre com `formatBRL`; datas no formato `YYYY-MM-DD` internamente.
+- Nada de chave secreta (service role, Gemini, Mercado Pago) no front ou no repositório.
+- Recursos do plano Pro precisam ser liberados pelo servidor (tabela de assinatura com RLS / Edge Function), não só escondidos na interface.
+- O app é ferramenta de controle pessoal: manter o aviso "confirme seu enquadramento com um contador".
+- Commits pequenos, mensagem em português, descrevendo o porquê.
+
+## Deploy
+Push na `main` → GitHub Actions (`.github/workflows/deploy.yml`) roda `npm run check`, gera `dist/` e envia por rsync para a VPS. Configuração do Nginx em `deploy/nginx-to-dentro-do-limite.conf`.
