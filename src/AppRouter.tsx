@@ -475,6 +475,8 @@ export const AppRouter: React.FC<AppRouterProps> = (props) => {
               pendingSyncCount={props.pendingSyncCount}
               hasLegacyLocalData={Boolean(props.legacyLocalData)}
               variant="free"
+              isPro={false}
+              onRequestProUpgrade={openUpgradeModal}
               onUpdateProfile={props.onUpdateProfile}
               onUpdateSettings={props.onUpdateSettings}
               onRestoreBackup={props.onRestoreBackup}

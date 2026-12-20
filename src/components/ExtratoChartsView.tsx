@@ -137,14 +137,20 @@ export const ExtratoChartsView: React.FC<ExtratoChartsViewProps> = ({
               }
               handleExportCSV();
             }}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-800 hover:bg-slate-50"
+            className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border bg-white px-3.5 py-2 text-sm font-bold text-slate-800 ${
+              !isPro && onRequestProUpgrade
+                ? 'border-[#DDD6FE] hover:bg-violet-50/50'
+                : 'border-slate-300 hover:bg-slate-50'
+            }`}
           >
-            {!isPro && onRequestProUpgrade ? (
-              <Lock className="h-4 w-4 text-[#6D28D9]" aria-hidden="true" />
-            ) : (
-              <Download className="h-4 w-4 text-[#6D28D9]" aria-hidden="true" />
-            )}
+            <Download className="h-4 w-4 text-[#6D28D9]" aria-hidden="true" />
             <span>CSV</span>
+            {!isPro && onRequestProUpgrade && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-[#6D28D9]">
+                <Lock className="h-3 w-3" aria-hidden="true" />
+                <span>Pro</span>
+              </span>
+            )}
           </button>
 
           <button
@@ -156,14 +162,20 @@ export const ExtratoChartsView: React.FC<ExtratoChartsViewProps> = ({
               }
               handlePrintPDF();
             }}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-800 hover:bg-slate-50"
+            className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border bg-white px-3.5 py-2 text-sm font-bold text-slate-800 ${
+              !isPro && onRequestProUpgrade
+                ? 'border-[#DDD6FE] hover:bg-violet-50/50'
+                : 'border-slate-300 hover:bg-slate-50'
+            }`}
           >
-            {!isPro && onRequestProUpgrade ? (
-              <Lock className="h-4 w-4 text-[#6D28D9]" aria-hidden="true" />
-            ) : (
-              <Printer className="h-4 w-4 text-[#6D28D9]" aria-hidden="true" />
-            )}
+            <Printer className="h-4 w-4 text-[#6D28D9]" aria-hidden="true" />
             <span>Imprimir / PDF</span>
+            {!isPro && onRequestProUpgrade && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-[#6D28D9]">
+                <Lock className="h-3 w-3" aria-hidden="true" />
+                <span>Pro</span>
+              </span>
+            )}
           </button>
 
           <a
@@ -195,6 +207,30 @@ export const ExtratoChartsView: React.FC<ExtratoChartsViewProps> = ({
           </button>
         </div>
       </div>
+
+      {!isPro && onRequestProUpgrade && (
+        <button
+          type="button"
+          onClick={() => onRequestProUpgrade('Exportação em CSV e PDF para o contador')}
+          className="flex w-full flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DDD6FE] bg-white px-4 py-3.5 text-left hover:bg-violet-50/50"
+        >
+          <div className="flex items-center gap-3">
+            <Lock className="h-5 w-5 shrink-0 text-[#6D28D9]" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-bold text-slate-900">
+                Exportar em CSV e Imprimir / PDF
+              </p>
+              <p className="text-xs text-slate-600">
+                Recurso do plano Pro para enviar o resumo pronto ao seu contador.
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-[#6D28D9]">
+            <Lock className="h-3 w-3" aria-hidden="true" />
+            <span>Pro</span>
+          </span>
+        </button>
+      )}
 
       {/* Gráficos */}
       <ChartsSection summary={summary} />
