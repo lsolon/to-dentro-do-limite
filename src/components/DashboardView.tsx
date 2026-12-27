@@ -91,7 +91,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             className="flex flex-1 items-center gap-2.5 text-left text-sm font-semibold text-slate-800 hover:text-[#5B21B6]"
           >
             <Crown className="h-4 w-4 shrink-0 text-[#6D28D9]" aria-hidden="true" />
-            <span>Conheça o Pro: relatórios para o contador e alertas do limite</span>
+            <span>Conheça o Pro: relatórios para o contador e avisos no navegador</span>
           </button>
 
           <div className="flex items-center gap-1.5">
@@ -145,61 +145,43 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       )}
 
-      {/* Alerta de faixa de limite (70%, 90%, 100%) */}
-      {summary.percentage >= 70 &&
-        (isPro || !onRequestProUpgrade ? (
-          <div
-            role="alert"
-            className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 ${
-              summary.percentage >= 100
-                ? 'border-red-200 bg-red-50 text-red-900'
+      {/* Alerta de faixa de limite (70%, 90%, 100%) — grátis para todos.
+          O simulador que ele sugere continua sendo do Pro. */}
+      {summary.percentage >= 70 && (
+        <div
+          role="alert"
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 ${
+            summary.percentage >= 90
+              ? 'border-red-200 bg-red-50 text-red-900'
+              : 'border-amber-200 bg-amber-50 text-amber-900'
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <p className="text-sm font-semibold sm:text-base">
+              {summary.percentage >= 100
+                ? `Atenção: você chegou a ${formatPercentBR(summary.percentage)} do limite de ${summary.year}. Veja o que muda no simulador.`
                 : summary.percentage >= 90
-                  ? 'border-red-200 bg-red-50 text-red-900'
-                  : 'border-amber-200 bg-amber-50 text-amber-900'
-            }`}
-          >
-            <div className="flex items-center gap-3">
-              <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <p className="text-sm font-semibold sm:text-base">
-                {summary.percentage >= 100
-                  ? `Atenção: você chegou a ${formatPercentBR(summary.percentage)} do limite de ${summary.year}. Veja o que muda no simulador.`
-                  : summary.percentage >= 90
-                    ? `Alerta de 90%: você já usou ${formatPercentBR(summary.percentage)} do limite de ${summary.year}.`
-                    : `Aviso de 70%: você já usou ${formatPercentBR(summary.percentage)} do limite de ${summary.year}.`}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('simulador')}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-sm font-bold text-slate-900 shadow-xs ring-1 ring-slate-200 hover:bg-slate-50"
-            >
-              <span>Simular: E se eu passar?</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </button>
+                  ? `Alerta de 90%: você já usou ${formatPercentBR(summary.percentage)} do limite de ${summary.year}.`
+                  : `Aviso de 70%: você já usou ${formatPercentBR(summary.percentage)} do limite de ${summary.year}.`}
+            </p>
           </div>
-        ) : (
           <button
             type="button"
-            onClick={() => onRequestProUpgrade('Alertas de 70%, 90% e 100% do limite')}
-            className="flex w-full flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DDD6FE] bg-white px-4 py-3.5 text-left hover:bg-violet-50/50"
+            onClick={() => {
+              if (!isPro && onRequestProUpgrade) {
+                onRequestProUpgrade('Simulador "E se eu passar do limite?"');
+                return;
+              }
+              onNavigate('simulador');
+            }}
+            className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-sm font-bold text-slate-900 shadow-xs ring-1 ring-slate-200 hover:bg-slate-50"
           >
-            <div className="flex items-center gap-3">
-              <Lock className="h-5 w-5 shrink-0 text-[#6D28D9]" aria-hidden="true" />
-              <div>
-                <p className="text-sm font-bold text-slate-900">
-                  Alertas automáticos de 70%, 90% e 100% do limite
-                </p>
-                <p className="text-xs text-slate-600">
-                  Recurso do plano Pro para avisar antes de ultrapassar o teto anual.
-                </p>
-              </div>
-            </div>
-            <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-[#6D28D9]">
-              <Lock className="h-3 w-3" aria-hidden="true" />
-              <span>Pro</span>
-            </span>
+            <span>Simular: E se eu passar?</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </button>
-        ))}
+        </div>
+      )}
 
       {/* Grid principal: Termômetro + Ações rápidas */}
       <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
