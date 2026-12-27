@@ -130,14 +130,17 @@ export const DEFAULT_IRPF_MENSAL: Record<string, IrpfMensalThreshold> = {
 /**
  * CBS + IBS estimados por ano (%), para quem passa do limite e fica como pessoa física.
  * 2026: ano de teste (0,9% + 0,1%), sem recolhimento para quem cumpre as obrigações.
- * 2027–2028: CBS na alíquota de referência calculada pelo TCU (11,3%) menos 0,1 p.p. + IBS de 0,1%.
- *   O Senado fixa a referência até 15/12/2026 — revisar este valor depois disso.
+ * 2027: o Senado fixou a referência da CBS em 10,5% (Resolução do Senado nº 61/2026, de 10/12/2026).
+ *   A CBS padrão fica 0,1 p.p. abaixo (10,4%) e o IBS é de 0,1%: no total, 10,5%
+ *   (cartilha da CBS da Receita/Fazenda, dez/2026). A estimativa de 11,3% do TCU não vale mais.
+ * 2028: o Senado ainda não fixou a referência (ele revê todo ano); o IBS segue em 0,1%.
+ *   O app repete o valor de 2027 como estimativa — revisar quando sair a resolução de 2028.
  * 2029–2033: o IBS sobe aos poucos; sem número oficial ainda, o app repete o último ano e avisa.
  */
 export const DEFAULT_CBS_IBS_POR_ANO: Record<string, number> = {
   '2026': 1,
-  '2027': 11.3,
-  '2028': 11.3,
+  '2027': 10.5,
+  '2028': 10.5,
 };
 
 /** Valores antigos que vinham como padrão e devem ser trocados ao carregar os ajustes salvos. */

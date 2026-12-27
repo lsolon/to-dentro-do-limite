@@ -1,8 +1,13 @@
 import React, {useState} from 'react';
-import {ArrowLeft, ArrowRight, Check, Sparkles} from 'lucide-react';
+import {AlertTriangle, ArrowLeft, ArrowRight, Check, Sparkles} from 'lucide-react';
 import {PROFESSIONS} from '../constants/professions';
 import {DEMO_OPTIONS} from '../services/demoData';
 import type {DemoProfileKey, ProfessionId, UserProfile} from '../types';
+import {
+  REQUISITOS_NANO,
+  URL_RECEITA_CNPJ_PF,
+  avaliarElegibilidadeNano,
+} from '../utils/elegibilidade';
 import {AppFooter} from './AppFooter';
 
 interface OnboardingProps {
@@ -24,6 +29,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
   const [customProfession, setCustomProfession] = useState(initialProfile.customProfession);
   const [isMEI, setIsMEI] = useState(initialProfile.isMEI);
   const [errorMsg, setErrorMsg] = useState('');
+  const elegibilidade = avaliarElegibilidadeNano({profession, customProfession, isMEI});
 
   const handleNextFromStep1 = (e: React.FormEvent) => {
     e.preventDefault();
@@ -263,6 +269,55 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                     </div>
                   </button>
                 </div>
+
+                {!isMEI && (
+                  <div className="space-y-3">
+                    {elegibilidade.nivel !== 'ok' && (
+                      <div
+                        role="alert"
+                        className={`rounded-2xl border p-4 ${
+                          elegibilidade.nivel === 'improvavel'
+                            ? 'border-red-200 bg-red-50 text-red-900'
+                            : 'border-amber-200 bg-amber-50 text-amber-900'
+                        }`}
+                      >
+                        <div className="flex items-start gap-3">
+                          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                          <div className="space-y-1.5 text-sm">
+                            <p className="text-base font-bold">Confira antes de contar com o nano</p>
+                            {elegibilidade.linhas.map((linha) => (
+                              <p key={linha}>{linha}</p>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="rounded-2xl border border-[#E9E5F2] bg-[#FAF9FC] p-4">
+                      <p className="text-base font-bold text-slate-900">Para ser nano, você precisa:</p>
+                      <ul className="mt-2 space-y-1 text-sm text-slate-700">
+                        {REQUISITOS_NANO.map((requisito) => (
+                          <li key={requisito} className="flex gap-2">
+                            <span aria-hidden="true">•</span>
+                            <span>{requisito}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="mt-3 text-sm text-slate-600">
+                        O app só acompanha o valor que você recebe. Para ter certeza do seu caso, use o guia
+                        “Preciso de CNPJ?” da Receita ou fale com um contador.
+                      </p>
+                      <a
+                        href={URL_RECEITA_CNPJ_PF}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-2 inline-flex min-h-[48px] items-center text-sm font-bold text-[#6D28D9] underline"
+                      >
+                        Abrir o guia da Receita
+                      </a>
+                    </div>
+                  </div>
+                )}
 
                 <div className="flex gap-3 pt-2">
                   <button

@@ -1,6 +1,7 @@
 import React from 'react';
 import {BookOpen, ExternalLink} from 'lucide-react';
 import {DEFAULT_LIMITES_MEI} from '../constants/professions';
+import {URL_GUIA_RECEITA_CNPJ_PF, URL_RECEITA_CNPJ_PF} from '../utils/elegibilidade';
 import {formatBRL} from '../utils/format';
 import {ShareAppButton} from './ShareAppButton';
 
@@ -14,7 +15,8 @@ const nano2027 = DEFAULT_LIMITES_MEI['2027'] / 2;
 const porMes = (valor: number) => formatBRL(Math.floor((valor / 12) * 100) / 100);
 
 // Revisado em dezembro de 2026 (LC 214/2025, LC 238/2026, Ato Conjunto RFB/CGIBS nº 6/2026,
-// Decreto 13.140/2026, Lei 15.270/2025). Ao mudar uma regra, atualize também ATUALIZADO_EM.
+// Decreto 13.140/2026, Lei 15.270/2025, Guia da Receita "CNPJ para Pessoas Físicas" v1.2).
+// Ao mudar uma regra, atualize também ATUALIZADO_EM.
 const ATUALIZADO_EM = 'dezembro de 2026';
 
 const FAQ_ITEMS: FaqItem[] = [
@@ -28,10 +30,22 @@ const FAQ_ITEMS: FaqItem[] = [
     ],
   },
   {
+    question: 'Quem pode ser nanoempreendedor?',
+    answer: [
+      'Segundo a Receita, você precisa cumprir os quatro pontos:',
+      '1) Não ser MEI.',
+      `2) Receber, no ano, menos da metade do limite do MEI (em 2027, menos de ${formatBRL(nano2027)}).`,
+      '3) Não ter nenhum impedimento do MEI.',
+      '4) Trabalhar numa ocupação que o MEI pode exercer.',
+      'Profissões com conselho (como advogado, médico e engenheiro) em geral ficam de fora. Se for o seu caso, veja o guia "Preciso de CNPJ?" da Receita ou fale com um contador.',
+    ],
+  },
+  {
     question: 'Preciso abrir CNPJ ou dar nota fiscal?',
     answer: [
-      'Não. Até 31/12/2028 você não precisa de CNPJ nem de nota fiscal.',
+      'Se você é nanoempreendedor, não. Até 31/12/2028 você não precisa de CNPJ nem de nota fiscal.',
       'Você continua trabalhando só com o seu CPF.',
+      'A exceção é se você mesmo escolher entrar no regime regular. Aí passa a ter CNPJ, dar nota e pagar o imposto.',
     ],
   },
   {
@@ -111,10 +125,8 @@ const FAQ_ITEMS: FaqItem[] = [
 const FONTES: Array<{label: string; url: string}> = [
   {label: 'Nanoempreendedor — Ministério do Empreendedorismo', url: 'https://www.gov.br/memp/pt-br/prospera-mei/nanomei'},
   {label: 'Teto do MEI — Ministério do Empreendedorismo', url: 'https://www.gov.br/memp/pt-br/prospera-mei/teto-do-mei'},
-  {
-    label: 'CNPJ para pessoas físicas — Receita Federal',
-    url: 'https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/acoes-e-programas/programas-e-atividades/cnpj-da-pessoa-fisica/cnpj_para_pessoas_fisicas_guia_perguntas_respostas_1.0.pdf',
-  },
+  {label: 'Preciso de CNPJ? — Receita Federal', url: URL_RECEITA_CNPJ_PF},
+  {label: 'CNPJ para pessoas físicas: perguntas e respostas — Receita Federal', url: URL_GUIA_RECEITA_CNPJ_PF},
   {label: 'Lei Complementar 214/2025 (art. 26)', url: 'https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214.htm'},
   {label: 'Lei Complementar 238/2026 (novo limite do MEI)', url: 'https://planalto.gov.br/ccivil_03/leis/lcp/lcp238.htm'},
 ];

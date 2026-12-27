@@ -274,8 +274,10 @@ test('Nano: chegar exatamente no limite já é passar ("inferior a"); MEI vale "
 
 test('getCbsIbsRateForYear usa a tabela por ano e respeita valor escolhido pelo usuário', () => {
   assert.equal(getCbsIbsRateForYear({}, 2026), 1);
-  assert.equal(getCbsIbsRateForYear({}, 2027), 11.3);
-  assert.equal(getCbsIbsRateForYear({}, 2030), 11.3); // repete o último ano conhecido
+  // 2027: CBS padrão de 10,4% + IBS de 0,1% (referência de 10,5% fixada pelo Senado, Res. 61/2026)
+  assert.equal(getCbsIbsRateForYear({}, 2027), 10.5);
+  assert.equal(getCbsIbsRateForYear({}, 2028), 10.5); // estimativa: o Senado ainda não fixou 2028
+  assert.equal(getCbsIbsRateForYear({}, 2030), 10.5); // repete o último ano conhecido
   assert.equal(getCbsIbsRateForYear({cbsIbsRatePercent: 20}, 2027), 20);
 });
 
