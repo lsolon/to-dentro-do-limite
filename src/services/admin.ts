@@ -129,3 +129,21 @@ export async function cancelAdminPro(email: string): Promise<void> {
     throw new Error(error.message || 'Não foi possível cancelar o plano Pro.');
   }
 }
+
+export interface AdminOrigemRow {
+  origem: string;
+  cadastros: number;
+  com_lancamento: number;
+}
+
+/** Cadastros por link de anúncio. Vazio se a função ainda não foi criada no banco. */
+export async function fetchAdminOrigens(): Promise<AdminOrigemRow[]> {
+  if (!supabase) return [];
+  const {data, error} = await supabase.rpc('tdl_admin_origens');
+  if (error || !Array.isArray(data)) return [];
+  return data.map((row: Record<string, unknown>) => ({
+    origem: String(row.origem ?? ''),
+    cadastros: Number(row.cadastros ?? 0) || 0,
+    com_lancamento: Number(row.com_lancamento ?? 0) || 0,
+  }));
+}

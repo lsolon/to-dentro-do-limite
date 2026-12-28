@@ -6,6 +6,7 @@ import {
   markAdminHashBeforeRedirect,
   validatePasswordStrength,
 } from '../utils/auth';
+import {ehNavegadorDeRedeSocial} from '../utils/origem';
 import {ProIcon} from './ProIcon';
 
 type AuthTab = 'login' | 'signup';
@@ -302,8 +303,7 @@ export const ProLoginView: React.FC<ProLoginViewProps> = ({
             <ProIcon name="lock" className="mt-0.5 text-[18px] shrink-0 text-[#5300B7]" />
             <p>
               Seus recebimentos e notas ficam só na sua conta. As notas mostram seu CPF; ninguém
-              além de você vê esses dados. Para melhorar o app, registramos apenas seu e-mail, a
-              data de cadastro e quantas vezes você acessa.
+              além de você vê esses dados. Para melhorar o app, registramos apenas seu e-mail, a data de cadastro, quantas vezes você acessa e, se veio de um anúncio, qual foi.
             </p>
           </div>
 
@@ -319,6 +319,12 @@ export const ProLoginView: React.FC<ProLoginViewProps> = ({
           )}
 
           {/* Botão principal: Entrar com Google */}
+          {ehNavegadorDeRedeSocial(navigator.userAgent) && (
+            <p role="status" className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900">
+              Você está no navegador do Instagram ou do Facebook, e o Google não deixa entrar por aqui. Use{' '}
+              <strong>e-mail e senha</strong>, ou abra esta página no Chrome ou no Safari pelo menu do canto.
+            </p>
+          )}
           <div className="mt-6">
             <button
               type="button"

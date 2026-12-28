@@ -15,8 +15,10 @@ import {
 } from 'lucide-react';
 import {
   AdminAccessDeniedError,
+  type AdminOrigemRow,
   cancelAdminPro,
   fetchAdminDailyAccess,
+  fetchAdminOrigens,
   fetchAdminUsers,
   grantAdminPro,
 } from '../services/admin';
@@ -65,6 +67,7 @@ const TABLE_COLUMNS: Array<{
 export const AdminView: React.FC<AdminViewProps> = ({onAccessDenied, onPlanChanged}) => {
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [dailySeries, setDailySeries] = useState<AdminDailyAccessRow[]>([]);
+  const [origens, setOrigens] = useState<AdminOrigemRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -96,10 +99,12 @@ export const AdminView: React.FC<AdminViewProps> = ({onAccessDenied, onPlanChang
     setErrorMsg('');
 
     try {
-      const [usersData, dailyData] = await Promise.all([
+      const [usersData, dailyData, origensData] = await Promise.all([
         fetchAdminUsers(),
         fetchAdminDailyAccess(30),
+        fetchAdminOrigens(),
       ]);
+      setOrigens(origensData);
       setUsers(usersData);
       setDailySeries(normalizeDailySeries(dailyData));
     } catch (err) {
@@ -625,6 +630,23 @@ export const AdminView: React.FC<AdminViewProps> = ({onAccessDenied, onPlanChang
               </div>
             )}
           </section>
+
+          {origens.length > 0 && (
+            <section className="rounded-3xl border border-[#E9E5F2] bg-white p-5 shadow-sm sm:p-6">
+              <h2 className="text-lg font-extrabold text-slate-900">Cadastros por anúncio</h2>
+              <ul className="mt-3 divide-y divide-[#E9E5F2]">
+                {origens.map((o) => (
+                  <li key={o.origem} className="flex flex-wrap justify-between gap-2 py-3 text-base">
+                    <span className="font-bold text-slate-900">{o.origem}</span>
+                    <span className="text-slate-700">
+                      {o.cadastros} {o.cadastros === 1 ? 'cadastro' : 'cadastros'} · {o.com_lancamento} já
+                      lançaram
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {/* Tabela / Lista de usuários */}
           <section className="rounded-3xl border border-[#E9E5F2] bg-white p-5 shadow-sm sm:p-6">

@@ -5,6 +5,7 @@ import {PlanoProvider} from './contexts/PlanoContext';
 import {useOnlineStatus} from './hooks/usePWAInstall';
 import {checkIsAdmin, registerUserAccess} from './services/admin';
 import {buildDemoProfileAndReceipts} from './services/demoData';
+import {origemGuardada} from './utils/origem';
 import {virarAno} from './utils/ano';
 import {checkAndTriggerThresholdNotification, checkMonthlyReminder} from './services/notifications';
 import {
@@ -383,14 +384,17 @@ export default function App() {
 
   const handleCompleteOnboarding = (profile: UserProfile) => {
     const userId = session?.user?.id;
+    const origem = dataRef.current.settings.origem ?? origemGuardada();
+    const settings: AppSettings = {...dataRef.current.settings, ...(origem ? {origem} : {})};
     setData((prev) => ({
       ...prev,
       profile,
+      settings,
     }));
     if (userId) {
       void saveConfigRecord(userId, {
         profile,
-        settings: dataRef.current.settings,
+        settings,
         supplierAliases: dataRef.current.supplierAliases,
       }).then(() => setPendingSyncCount(getPendingSyncCount(userId)));
     }

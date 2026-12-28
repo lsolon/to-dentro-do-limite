@@ -123,7 +123,7 @@ const FAQ_ITEMS: FaqItem[] = [
     question: 'O que o app sabe sobre mim?',
     answer: [
       'Seus recebimentos e notas ficam só na sua conta. Ninguém além de você vê esses dados.',
-      'Para melhorar o app, registramos apenas seu e-mail, a data de cadastro e quantas vezes você acessa.',
+      'Para melhorar o app, registramos apenas seu e-mail, a data de cadastro, quantas vezes você acessa e, se veio de um anúncio, qual foi.',
     ],
   },
 ];

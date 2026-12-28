@@ -32,6 +32,8 @@ import {SettingsView} from './components/SettingsView';
 import {SimulatorView} from './components/SimulatorView';
 import {getProfessionMeta} from './constants/professions';
 import {usePlano} from './contexts/PlanoContext';
+import {ehOrigemMotorista, lerOrigem, origemGuardada} from './utils/origem';
+import {MotoristasLandingPage} from './pro/MotoristasLandingPage';
 import {ProLandingPage} from './pro/ProLandingPage';
 import {ProLoginView} from './pro/ProLoginView';
 import {ProResetPasswordView} from './pro/ProResetPasswordView';
@@ -193,11 +195,15 @@ export const AppRouter: React.FC<AppRouterProps> = (props) => {
         />
       );
     }
+    const Landing = ehOrigemMotorista(lerOrigem(window.location.search))
+      ? MotoristasLandingPage
+      : ProLandingPage;
     return (
-      <ProLandingPage
+      <Landing
         onGoToLogin={(tab = 'login') => {
           setLoginInitialTab(tab);
           setUnauthScreen('login');
+          window.scrollTo(0, 0);
         }}
       />
     );
@@ -217,7 +223,11 @@ export const AppRouter: React.FC<AppRouterProps> = (props) => {
     return (
       <>
         <Onboarding
-          initialProfile={props.data.profile}
+          initialProfile={
+            ehOrigemMotorista(origemGuardada())
+              ? {...props.data.profile, profession: 'motorista'}
+              : props.data.profile
+          }
           referenceYear={props.data.settings.referenceYear}
           onComplete={props.onCompleteOnboarding}
           onLoadDemo={props.onLoadDemo}

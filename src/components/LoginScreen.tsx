@@ -292,7 +292,7 @@ export const LoginScreen: React.FC = () => {
           <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-violet-200 bg-violet-50/70 p-4 text-sm leading-relaxed text-slate-800">
             <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#6D28D9]" aria-hidden="true" />
             <p>
-              Seus recebimentos e notas ficam só na sua conta. As notas mostram seu CPF; ninguém além de você vê esses dados. Para melhorar o app, registramos apenas seu e-mail, a data de cadastro e quantas vezes você acessa.
+              Seus recebimentos e notas ficam só na sua conta. As notas mostram seu CPF; ninguém além de você vê esses dados. Para melhorar o app, registramos apenas seu e-mail, a data de cadastro, quantas vezes você acessa e, se veio de um anúncio, qual foi.
             </p>
           </div>
 

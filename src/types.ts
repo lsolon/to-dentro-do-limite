@@ -66,6 +66,8 @@ export interface AppSettings {
   lastReminderMonthKey?: string;
   /** Último ano em que o app foi aberto; usado para a virada automática do ano. */
   lastYearSeen?: number;
+  /** Link de anúncio por onde a pessoa chegou (utils/origem.ts). */
+  origem?: string;
 }
 
 export type PurchaseCategory = 'material' | 'produtos' | 'transporte' | 'equipamento' | 'outro';

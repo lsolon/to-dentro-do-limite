@@ -186,6 +186,7 @@ function sanitizeSettings(rawSettings: unknown): AppSettings {
     notifiedThresholds,
     lastReminderMonthKey:
       typeof s.lastReminderMonthKey === 'string' ? s.lastReminderMonthKey : undefined,
+    ...(typeof s.origem === 'string' && /^[a-z0-9-]{1,30}$/.test(s.origem) ? {origem: s.origem} : {}),
     ...(lastYear >= 2024 && lastYear <= 2050 ? {lastYearSeen: lastYear} : {}),
   };
 }
