@@ -64,6 +64,8 @@ export interface AppSettings {
   monthlyReminderEnabled: boolean;
   notifiedThresholds: Record<string, number[]>;
   lastReminderMonthKey?: string;
+  /** Último ano em que o app foi aberto; usado para a virada automática do ano. */
+  lastYearSeen?: number;
 }
 
 export type PurchaseCategory = 'material' | 'produtos' | 'transporte' | 'equipamento' | 'outro';

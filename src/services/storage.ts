@@ -144,6 +144,7 @@ function sanitizeSettings(rawSettings: unknown): AppSettings {
   }
 
   const refYear = Number(s.referenceYear);
+  const lastYear = Number(s.lastYearSeen);
   const cbsIbs = Number(s.cbsIbsRatePercent);
   const meiDas = Number(s.meiDasMonthly);
   const creditDef = Number(s.monthlyCreditPurchasesDefault);
@@ -185,6 +186,7 @@ function sanitizeSettings(rawSettings: unknown): AppSettings {
     notifiedThresholds,
     lastReminderMonthKey:
       typeof s.lastReminderMonthKey === 'string' ? s.lastReminderMonthKey : undefined,
+    ...(lastYear >= 2024 && lastYear <= 2050 ? {lastYearSeen: lastYear} : {}),
   };
 }
 

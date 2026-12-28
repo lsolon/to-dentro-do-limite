@@ -5,6 +5,7 @@ import {PlanoProvider} from './contexts/PlanoContext';
 import {useOnlineStatus} from './hooks/usePWAInstall';
 import {checkIsAdmin, registerUserAccess} from './services/admin';
 import {buildDemoProfileAndReceipts} from './services/demoData';
+import {virarAno} from './utils/ano';
 import {checkAndTriggerThresholdNotification, checkMonthlyReminder} from './services/notifications';
 import {
   createInitialAppData,
@@ -49,6 +50,8 @@ export default function App() {
   const [toast, setToast] = useState<string>('');
   const [showMonthlyReminderBanner, setShowMonthlyReminderBanner] = useState(false);
 
+  const [anoAtual, setAnoAtual] = useState(() => Number(getTodayISO().slice(0, 4)));
+  const [avisoAnoNovo, setAvisoAnoNovo] = useState<number | null>(null);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
   const [legacyLocalData, setLegacyLocalData] = useState<AppData | null>(null);
   const [showMigrationModal, setShowMigrationModal] = useState(false);
@@ -282,6 +285,37 @@ export default function App() {
       (a, b) => b.createdAt.localeCompare(a.createdAt) || b.date.localeCompare(a.date)
     )[0];
   }, [data.receipts]);
+
+  // Percebe a troca de ano mesmo com o app aberto ou em segundo plano
+  useEffect(() => {
+    const conferirAno = () => setAnoAtual(Number(getTodayISO().slice(0, 4)));
+    window.addEventListener('focus', conferirAno);
+    document.addEventListener('visibilitychange', conferirAno);
+    return () => {
+      window.removeEventListener('focus', conferirAno);
+      document.removeEventListener('visibilitychange', conferirAno);
+    };
+  }, []);
+
+  // Virada automática do ano. Fica antes dos avisos abaixo e atualiza dataRef na hora,
+  // para que eles não gravem por cima as configurações do ano anterior.
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (!userId || dataLoading) return;
+    const nextSettings = virarAno(dataRef.current.settings, anoAtual);
+    if (!nextSettings) return;
+    const mudouAno = nextSettings.referenceYear !== dataRef.current.settings.referenceYear;
+    dataRef.current = {...dataRef.current, settings: nextSettings};
+    setData((prev) => ({...prev, settings: nextSettings}));
+    // Sem cadastro concluído não grava: pode ser só uma falha ao carregar a conta
+    if (!dataRef.current.profile.onboardingCompleted) return;
+    if (mudouAno) setAvisoAnoNovo(nextSettings.referenceYear);
+    void saveConfigRecord(userId, {
+      profile: dataRef.current.profile,
+      settings: nextSettings,
+      supplierAliases: dataRef.current.supplierAliases,
+    }).then(() => setPendingSyncCount(getPendingSyncCount(userId)));
+  }, [anoAtual, data.settings, session?.user?.id, dataLoading]);
 
   // Verifica notificações de 70%, 90%, 100% e lembrete mensal
   useEffect(() => {
@@ -801,6 +835,27 @@ export default function App() {
           await handleSignOutAndClearDevice();
         }}
       />
+      {session && avisoAnoNovo !== null && (
+        <div
+          role="status"
+          className="fixed inset-x-4 bottom-24 z-50 mx-auto max-w-md rounded-2xl border border-violet-200 bg-white p-4 shadow-xl"
+        >
+          <p className="text-base font-bold text-slate-900">
+            Virou o ano! Agora você acompanha {avisoAnoNovo}.
+          </p>
+          <p className="mt-1 text-sm text-slate-600">
+            A conta do limite começou de novo. O que você lançou em {avisoAnoNovo - 1} continua
+            guardado: para ver, troque o ano em Ajustes.
+          </p>
+          <button
+            type="button"
+            onClick={() => setAvisoAnoNovo(null)}
+            className="mt-3 min-h-[48px] w-full rounded-xl bg-[#6D28D9] px-4 text-base font-bold text-white hover:bg-[#5B21B6]"
+          >
+            Entendi
+          </button>
+        </div>
+      )}
     </PlanoProvider>
   );
 }

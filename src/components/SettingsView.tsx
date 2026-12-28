@@ -459,7 +459,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             }
             className="mt-1.5 min-h-[48px] w-full max-w-xs rounded-xl border border-slate-300 bg-white px-3.5 text-base font-bold text-slate-900"
           >
-            {sortedYears.map((y) => (
+            {Array.from(new Set([...sortedYears, String(settings.referenceYear)])).sort().map((y) => (
               <option key={y} value={Number(y)}>
                 {y}
               </option>
