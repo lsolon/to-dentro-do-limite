@@ -1,6 +1,7 @@
 import {PAYMENT_METHOD_MAP, PURCHASE_CATEGORY_MAP} from '../constants/professions';
 import type {AnnualSummary, PurchaseInvoice, Receipt, UserProfile} from '../types';
 import {formatBRL, formatDateBR, MONTH_NAMES_CAP_PT} from '../utils/format';
+import {isChaveInterna, rotuloEmitente} from '../utils/nfe';
 
 function escapeCsvCell(value: string): string {
   if (/[;"\n\r]/.test(value)) {
@@ -51,18 +52,18 @@ export function buildAnnualCSV(
 
   lines.push('');
   lines.push('COMPRAS COM NOTA');
-  lines.push('Data;Emitente (CNPJ);Chave;Valor (R$);Categoria;No meu CPF/CNPJ;Link SEFAZ');
+  lines.push('Data;Emitente (CNPJ);Chave;Valor (R$);Categoria;No meu CPF/CNPJ;Link da nota');
 
   const sortedInvoices = [...invoices].sort((a, b) => a.date.localeCompare(b.date));
   for (const inv of sortedInvoices) {
     const alias = supplierAliases[inv.decoded.cnpjRaw]?.trim();
-    const emitente = alias ? `${alias} (${inv.decoded.cnpjFormatado})` : inv.decoded.cnpjFormatado;
+    const emitente = rotuloEmitente(inv.chave, inv.decoded.cnpjFormatado, alias);
     const catLabel = PURCHASE_CATEGORY_MAP[inv.category]?.label ?? inv.category;
     lines.push(
       [
         formatDateBR(inv.date),
         escapeCsvCell(emitente),
-        escapeCsvCell(`'${inv.chave}`),
+        isChaveInterna(inv.chave) ? '-' : escapeCsvCell(`'${inv.chave}`),
         inv.amount.toFixed(2).replace('.', ','),
         escapeCsvCell(catLabel),
         inv.inMyCpfCnpj ? 'Sim' : 'Não',

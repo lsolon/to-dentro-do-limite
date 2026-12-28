@@ -2,6 +2,7 @@ import React from 'react';
 import {PAYMENT_METHOD_MAP, PURCHASE_CATEGORY_MAP} from '../constants/professions';
 import type {AnnualSummary, PurchaseInvoice, Receipt, UserProfile} from '../types';
 import {formatBRL, formatDateBR, formatPercentBR, MONTH_NAMES_CAP_PT} from '../utils/format';
+import {isChaveInterna, rotuloEmitente} from '../utils/nfe';
 
 interface PrintReportProps {
   profile: UserProfile;
@@ -105,7 +106,7 @@ export const PrintReport: React.FC<PrintReportProps> = ({
               <th className="py-1.5">Categoria</th>
               <th className="py-1.5">CPF/CNPJ</th>
               <th className="py-1.5 text-right">Valor</th>
-              <th className="py-1.5">Link SEFAZ</th>
+              <th className="py-1.5">Link da nota</th>
             </tr>
           </thead>
           <tbody>
@@ -115,9 +116,11 @@ export const PrintReport: React.FC<PrintReportProps> = ({
                 <tr key={inv.id} className="border-b border-slate-200 align-top">
                   <td className="py-1 pr-2 whitespace-nowrap">{formatDateBR(inv.date)}</td>
                   <td className="py-1 pr-2">
-                    {alias ? `${alias} (${inv.decoded.cnpjFormatado})` : inv.decoded.cnpjFormatado}
+                    {rotuloEmitente(inv.chave, inv.decoded.cnpjFormatado, alias)}
                   </td>
-                  <td className="py-1 pr-2 font-mono break-all">{inv.chave}</td>
+                  <td className="py-1 pr-2 font-mono break-all">
+                    {isChaveInterna(inv.chave) ? '-' : inv.chave}
+                  </td>
                   <td className="py-1 pr-2">{PURCHASE_CATEGORY_MAP[inv.category]?.label ?? inv.category}</td>
                   <td className="py-1 pr-2">{inv.inMyCpfCnpj ? 'Sim' : 'Não'}</td>
                   <td className="py-1 pr-2 text-right font-mono whitespace-nowrap">

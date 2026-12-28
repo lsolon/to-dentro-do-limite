@@ -15,7 +15,7 @@ import {
   sanitizeAppData,
   storage,
 } from './storage';
-import {decodificarChave} from '../utils/nfe';
+import {decodificarChave, gerarChaveInterna} from '../utils/nfe';
 
 const VALID_CHAVE_1 = '35260412345678000195650010000001231123456780';
 const VALID_CHAVE_2 = '33260598765432000110550020000004561876543219';
@@ -268,4 +268,26 @@ test('getLegacyLocalData detecta dados antigos, isola cache por usuário e limpa
   storage.clear();
   assert.equal(store.has('to_dentro_do_limite_cache_user-uuid-123'), false);
   storage.setActiveUser(null);
+});
+
+test('nota só com foto sobrevive à ida e volta ao banco e ao cache', () => {
+  const chave = gerarChaveInterna();
+  const nota = {
+    id: '5b1f0a52-1111-4222-8333-444455556666',
+    chave,
+    qrUrl: '',
+    decoded: decodificarChave(chave)!,
+    amount: 35.5,
+    date: '2027-01-10',
+    category: 'material' as const,
+    inMyCpfCnpj: false,
+    photoPath: `uid-1/${chave}.jpg`,
+    createdAt: '2027-01-10T12:00:00.000Z',
+  };
+  const row = invoiceToRow(nota);
+  assert.equal(row.uf.length, 2);
+  const volta = rowToInvoice(row)!.invoice;
+  assert.equal(volta.chave, chave);
+  assert.equal(volta.photoPath, nota.photoPath);
+  assert.equal(sanitizeAppData({invoices: [nota]}).invoices.length, 1);
 });

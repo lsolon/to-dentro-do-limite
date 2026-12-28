@@ -24,7 +24,8 @@ import {getFreshInvoiceSignedUrl} from '../services/storage';
 import type {PurchaseCategory, PurchaseInvoice} from '../types';
 import {parseReceiptMonthIndex} from '../utils/calculations';
 import {formatBRL, formatDateBR, getTodayISO, MONTH_NAMES_CAP_PT} from '../utils/format';
-import {QrScannerModal, type ScannedQrResult} from './QrScannerModal';
+import {isChaveInterna} from '../utils/nfe';
+import {QrScannerModal, type ScannedQrResult, type ScanMode} from './QrScannerModal';
 
 interface ComprasComNotaViewProps {
   referenceYear: number;
@@ -48,6 +49,11 @@ export const ComprasComNotaView: React.FC<ComprasComNotaViewProps> = ({
   onSaveSupplierAlias,
 }) => {
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [scannerMode, setScannerMode] = useState<ScanMode>('camera');
+  const openScanner = (mode: ScanMode) => {
+    setScannerMode(mode);
+    setScannerOpen(true);
+  };
   const [draftQr, setDraftQr] = useState<ScannedQrResult | null>(null);
 
   const [amountStr, setAmountStr] = useState('');
@@ -87,8 +93,9 @@ export const ComprasComNotaView: React.FC<ComprasComNotaViewProps> = ({
     );
     setDate(getTodayISO());
     setCategory('material');
-    setInMyCpfCnpj(true);
-    setPhotoDataUrl(undefined);
+    // Sem a chave não dá para saber se a nota está no CPF: a pessoa é quem confirma
+    setInMyCpfCnpj(!isChaveInterna(result.chave));
+    setPhotoDataUrl(result.photoDataUrl);
     setAiFeedback(null);
     setFormError('');
   };
@@ -175,6 +182,11 @@ export const ComprasComNotaView: React.FC<ComprasComNotaViewProps> = ({
       return;
     }
 
+    if (isChaveInterna(draftQr.chave) && !draftQr.qrUrl && !photoDataUrl) {
+      setFormError('Anexe a foto da nota para guardar.');
+      return;
+    }
+
     setSavingInvoice(true);
     try {
       const res = await onAddInvoice({
@@ -255,6 +267,7 @@ export const ComprasComNotaView: React.FC<ComprasComNotaViewProps> = ({
       {cnpjRaw: string; cnpjFormatado: string; uf: string; total: number; count: number}
     >();
     for (const inv of yearInvoices) {
+      if (isChaveInterna(inv.chave)) continue; // nota só com foto ou link não tem CNPJ
       const existing = map.get(inv.decoded.cnpjRaw) ?? {
         cnpjRaw: inv.decoded.cnpjRaw,
         cnpjFormatado: inv.decoded.cnpjFormatado,
@@ -308,18 +321,28 @@ export const ComprasComNotaView: React.FC<ComprasComNotaViewProps> = ({
             Compras com nota ({referenceYear})
           </h1>
           <p className="mt-1 text-base text-slate-600">
-            Leia o QR code das suas compras para guardar chave, link na SEFAZ e somar créditos no simulador.
+            Guarde suas notas pelo QR code, por foto ou pelos dois.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setScannerOpen(true)}
-          className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#6D28D9] px-5 py-3 text-base font-bold text-white shadow-sm transition-colors hover:bg-[#5B21B6] whitespace-nowrap shrink-0"
-        >
-          <QrCode className="h-5 w-5" aria-hidden="true" />
-          <span>Ler QR code da nota</span>
-        </button>
+        <div className="flex shrink-0 flex-col gap-2">
+          <button
+            type="button"
+            onClick={() => openScanner('camera')}
+            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#6D28D9] px-5 py-3 text-base font-bold text-white shadow-sm transition-colors hover:bg-[#5B21B6] whitespace-nowrap"
+          >
+            <QrCode className="h-5 w-5" aria-hidden="true" />
+            <span>Ler QR code da nota</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openScanner('gallery')}
+            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-violet-300 bg-white px-5 py-3 text-base font-bold text-[#5B21B6] transition-colors hover:bg-violet-50 whitespace-nowrap"
+          >
+            <Camera className="h-5 w-5" aria-hidden="true" />
+            <span>Guardar foto da nota</span>
+          </button>
+        </div>
       </div>
 
       {/* Formulário de confirmação após leitura do QR */}
@@ -334,8 +357,11 @@ export const ComprasComNotaView: React.FC<ComprasComNotaViewProps> = ({
                 Confirmar compra com nota
               </h2>
               <p className="mt-0.5 text-sm text-slate-600">
-                {draftQr.decoded.modeloLabel} · {draftQr.decoded.uf} · Nº {draftQr.decoded.numero} (Série{' '}
-                {draftQr.decoded.serie})
+                {isChaveInterna(draftQr.chave)
+                  ? draftQr.qrUrl
+                    ? 'Nota guardada pelo link'
+                    : 'Nota guardada só com a foto'
+                  : `${draftQr.decoded.modeloLabel} · ${draftQr.decoded.uf} · Nº ${draftQr.decoded.numero} (Série ${draftQr.decoded.serie})`}
               </p>
             </div>
             <button
@@ -352,6 +378,16 @@ export const ComprasComNotaView: React.FC<ComprasComNotaViewProps> = ({
             </button>
           </div>
 
+          {isChaveInterna(draftQr.chave) ? (
+            <div className="mt-4 rounded-2xl bg-[#FAF9FC] p-4 text-sm text-slate-700 space-y-1">
+              {draftQr.qrUrl && (
+                <p className="break-all">
+                  <strong>Link:</strong> {draftQr.qrUrl}
+                </p>
+              )}
+              <p>Sem a chave, o app não identifica a loja. Confira o valor e a data na nota.</p>
+            </div>
+          ) : (
           <div className="mt-4 rounded-2xl bg-[#FAF9FC] p-4 text-sm text-slate-700 space-y-1">
             <p>
               <strong>Emitente:</strong>{' '}
@@ -363,6 +399,7 @@ export const ComprasComNotaView: React.FC<ComprasComNotaViewProps> = ({
               <strong className="font-sans text-sm text-slate-700">Chave:</strong> {draftQr.chave}
             </p>
           </div>
+          )}
 
           {fromContingencyQR && (
             <p className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-sm font-semibold text-emerald-800">
@@ -625,11 +662,11 @@ export const ComprasComNotaView: React.FC<ComprasComNotaViewProps> = ({
             Nenhuma compra com nota em {referenceYear}
           </h2>
           <p className="mx-auto mt-1.5 max-w-md text-base text-slate-600">
-            Guarde seus cupons fiscais de material, produtos e equipamentos lendo o QR code com a câmera ou por foto.
+            Guarde as notas de material, produtos e equipamentos lendo o QR code ou tirando uma foto.
           </p>
           <button
             type="button"
-            onClick={() => setScannerOpen(true)}
+            onClick={() => openScanner('camera')}
             className="mt-5 inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#6D28D9] px-5 py-2.5 text-base font-bold text-white hover:bg-[#5B21B6]"
           >
             <QrCode className="h-5 w-5" aria-hidden="true" />
@@ -838,6 +875,7 @@ export const ComprasComNotaView: React.FC<ComprasComNotaViewProps> = ({
 
                   <ul className="divide-y divide-[#E9E5F2]">
                     {group.items.map((inv) => {
+                      const semChave = isChaveInterna(inv.chave);
                       const alias = supplierAliases[inv.decoded.cnpjRaw];
                       const catMeta = PURCHASE_CATEGORY_MAP[inv.category];
                       const hasUrl = /^https?:\/\//i.test(inv.qrUrl);
@@ -848,7 +886,11 @@ export const ComprasComNotaView: React.FC<ComprasComNotaViewProps> = ({
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-2">
                                 <p className="text-base font-bold text-slate-900">
-                                  {alias || inv.decoded.cnpjFormatado}
+                                  {semChave
+                                    ? inv.qrUrl
+                                      ? 'Nota por link'
+                                      : 'Nota por foto'
+                                    : alias || inv.decoded.cnpjFormatado}
                                 </p>
                                 <span className="text-xs font-bold text-slate-600">
                                   · {catMeta.label}
@@ -863,13 +905,17 @@ export const ComprasComNotaView: React.FC<ComprasComNotaViewProps> = ({
                               </div>
 
                               <p className="mt-0.5 text-sm text-slate-600">
-                                {formatDateBR(inv.date)} · {inv.decoded.modeloLabel} {inv.decoded.uf} Nº{' '}
-                                {inv.decoded.numero}
-                                {alias ? ` · CNPJ ${inv.decoded.cnpjFormatado}` : ''}
+                                {formatDateBR(inv.date)}
+                                {semChave
+                                  ? ''
+                                  : ` · ${inv.decoded.modeloLabel} ${inv.decoded.uf} Nº ${inv.decoded.numero}`}
+                                {alias && !semChave ? ` · CNPJ ${inv.decoded.cnpjFormatado}` : ''}
                               </p>
-                              <p className="mt-0.5 break-all font-mono text-[11px] text-slate-500">
-                                Chave: {inv.chave}
-                              </p>
+                              {!semChave && (
+                                <p className="mt-0.5 break-all font-mono text-[11px] text-slate-500">
+                                  Chave: {inv.chave}
+                                </p>
+                              )}
                             </div>
 
                             <div className="flex flex-wrap items-center justify-between gap-2.5 sm:justify-end">
@@ -897,7 +943,7 @@ export const ComprasComNotaView: React.FC<ComprasComNotaViewProps> = ({
                                     className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50 px-3 text-xs font-bold text-[#5B21B6] hover:bg-violet-100"
                                   >
                                     <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                                    <span>Abrir na SEFAZ</span>
+                                    <span>{semChave ? 'Abrir link' : 'Abrir na SEFAZ'}</span>
                                   </a>
                                 )}
 
@@ -925,7 +971,7 @@ export const ComprasComNotaView: React.FC<ComprasComNotaViewProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => setConfirmDeleteId(inv.id)}
-                                    aria-label={`Excluir nota ${inv.decoded.numero} de ${formatDateBR(inv.date)}`}
+                                    aria-label={`Excluir nota ${semChave ? '' : inv.decoded.numero} de ${formatDateBR(inv.date)}`}
                                     className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-slate-200 text-red-600 hover:bg-red-50"
                                   >
                                     <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -942,7 +988,7 @@ export const ComprasComNotaView: React.FC<ComprasComNotaViewProps> = ({
                                   src={
                                     freshSignedUrls[inv.id] || inv.photoSignedUrl || inv.photoDataUrl
                                   }
-                                  alt={`Foto da nota ${inv.decoded.numero}`}
+                                  alt={semChave ? 'Foto da nota' : `Foto da nota ${inv.decoded.numero}`}
                                   className="max-h-64 rounded-xl object-contain"
                                 />
                               </div>
@@ -960,6 +1006,7 @@ export const ComprasComNotaView: React.FC<ComprasComNotaViewProps> = ({
 
       <QrScannerModal
         isOpen={scannerOpen}
+        initialMode={scannerMode}
         existingInvoices={allInvoices}
         onClose={() => setScannerOpen(false)}
         onDetected={handleQrDetected}

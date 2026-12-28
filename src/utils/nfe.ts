@@ -62,7 +62,10 @@ export function extrairChave(conteudoQR: string): string | null {
     }
   }
 
-  return null;
+  // Caso 4: QR antigo (chNFe=...) ou link com a chave em outro lugar.
+  // Só aceita uma sequência de exatamente 44 números com dígito verificador certo.
+  const sequencias = normalized.match(/\d+/g) ?? [];
+  return sequencias.find((s) => s.length === 44 && validarChave(s)) ?? null;
 }
 
 export function calcularDigitoVerificador(chave43: string): number {
@@ -149,6 +152,30 @@ export function extrairValorContingenciaQR(conteudoQR: string): number | null {
   }
 
   return null;
+}
+
+/**
+ * Notas guardadas só com foto ou só com link não têm a chave da SEFAZ, mas o banco
+ * identifica cada nota por 44 números. Para elas o app cria uma chave interna que começa
+ * com "00": nenhum estado usa esse código, então ela nunca se confunde com uma nota real.
+ */
+export function gerarChaveInterna(hoje = new Date()): string {
+  const aamm = `${String(hoje.getFullYear()).slice(2)}${String(hoje.getMonth() + 1).padStart(2, '0')}`;
+  const bytes = crypto.getRandomValues(new Uint8Array(18));
+  const aleatorio = Array.from(bytes, (b) => String(b % 10)).join('');
+  const base43 = `00${aamm}${'0'.repeat(19)}${aleatorio}`;
+  return `${base43}${calcularDigitoVerificador(base43)}`;
+}
+
+/** Nota guardada sem a chave da SEFAZ (só foto ou só link). */
+export function isChaveInterna(chave: string): boolean {
+  return /^00\d{42}$/.test(chave);
+}
+
+/** Nome do emitente para telas e relatórios. */
+export function rotuloEmitente(chave: string, cnpjFormatado: string, apelido?: string): string {
+  if (isChaveInterna(chave)) return 'Nota sem chave';
+  return apelido ? `${apelido} (${cnpjFormatado})` : cnpjFormatado;
 }
 
 export function gerarChaveValida(params: {

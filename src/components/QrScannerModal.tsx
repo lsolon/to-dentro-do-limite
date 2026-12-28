@@ -1,11 +1,13 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
 import {Html5Qrcode} from 'html5-qrcode';
-import {Camera, ImagePlus, Keyboard, Loader2, QrCode, X} from 'lucide-react';
+import {Camera, Check, ImagePlus, Keyboard, Loader2, QrCode, X} from 'lucide-react';
+import {compressImageToDataUrl} from '../services/ai';
 import type {InvoiceDecodedInfo, PurchaseInvoice} from '../types';
 import {
   decodificarChave,
   extrairChave,
   extrairValorContingenciaQR,
+  gerarChaveInterna,
   validarChave,
 } from '../utils/nfe';
 
@@ -14,19 +16,24 @@ export interface ScannedQrResult {
   chave: string;
   decoded: InvoiceDecodedInfo;
   contingencyAmount: number | null;
+  /** Foto usada na leitura; já vai anexada à nota. */
+  photoDataUrl?: string;
 }
 
 interface QrScannerModalProps {
   isOpen: boolean;
+  /** Aba em que o leitor abre. */
+  initialMode?: ScanMode;
   existingInvoices: PurchaseInvoice[];
   onClose: () => void;
   onDetected: (result: ScannedQrResult) => void;
 }
 
-type ScanMode = 'camera' | 'gallery' | 'manual';
+export type ScanMode = 'camera' | 'gallery' | 'manual';
 
 export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   isOpen,
+  initialMode = 'camera',
   existingInvoices,
   onClose,
   onDetected,
@@ -35,23 +42,50 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   const cameraContainerId = `qr-camera-region-${uid}`;
   const fileRegionId = `qr-file-region-${uid}`;
 
-  const [mode, setMode] = useState<ScanMode>('camera');
+  const [mode, setMode] = useState<ScanMode>(initialMode);
   const [cameraStarting, setCameraStarting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [manualText, setManualText] = useState('');
   const [processingFile, setProcessingFile] = useState(false);
+  // O que dá para guardar mesmo sem a chave da nota: o link lido ou a foto escolhida
+  const [semChave, setSemChave] = useState<{link: string; foto?: string} | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const handledRef = useRef(false);
 
-  const processQrText = (rawText: string) => {
+  const guardarSemChave = () => {
+    if (!semChave) return;
+    const chave = gerarChaveInterna();
+    const decoded = decodificarChave(chave);
+    if (!decoded) return;
+    handledRef.current = true;
+    onDetected({
+      qrUrl: semChave.link,
+      chave,
+      decoded,
+      contingencyAmount: null,
+      photoDataUrl: semChave.foto,
+    });
+  };
+
+  const processQrText = (rawText: string, foto?: string) => {
     const trimmed = rawText.trim();
+    // O banco aceita links de até 1000 caracteres
+    const link = /^https?:\/\//i.test(trimmed) && trimmed.length <= 1000 ? trimmed : '';
+    setSemChave(null);
     const chave = extrairChave(trimmed);
     if (!chave) {
+      if (link && existingInvoices.some((inv) => inv.qrUrl === link)) {
+        setErrorMsg('Esse link já foi guardado.');
+        return false;
+      }
       setErrorMsg(
-        'Esse QR code não possui uma chave válida de 44 dígitos da NF-e/NFC-e. Tente outra foto ou cole o link da SEFAZ.'
+        link
+          ? 'Li um link, mas ele não tem a chave da nota. Se for mesmo da sua nota, você pode guardar assim.'
+          : 'Esse código não é de nota fiscal. Procure o QR code no fim do cupom.'
       );
+      if (link || foto) setSemChave({link, foto});
       return false;
     }
 
@@ -77,13 +111,13 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
     }
 
     const contingencyAmount = extrairValorContingenciaQR(trimmed);
-    const qrUrl = /^https?:\/\//i.test(trimmed) ? trimmed : '';
 
     onDetected({
-      qrUrl,
+      qrUrl: link,
       chave,
       decoded,
       contingencyAmount,
+      photoDataUrl: foto,
     });
     return true;
   };
@@ -115,12 +149,13 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
     handledRef.current = false;
     setErrorMsg('');
     setManualText('');
-    setMode('camera');
+    setSemChave(null);
+    setMode(initialMode);
 
     return () => {
       void stopCamera();
     };
-  }, [isOpen]);
+  }, [isOpen, initialMode]);
 
   useEffect(() => {
     if (!isOpen || mode !== 'camera') {
@@ -194,14 +229,24 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
 
     setProcessingFile(true);
     setErrorMsg('');
+    setSemChave(null);
+
+    let foto: string;
+    try {
+      foto = await compressImageToDataUrl(file);
+    } catch {
+      setErrorMsg('Não foi possível abrir essa foto. Tente outra.');
+      setProcessingFile(false);
+      return;
+    }
+
     const fileScanner = new Html5Qrcode(fileRegionId, {verbose: false});
     try {
       const decodedText = await fileScanner.scanFile(file, false);
-      processQrText(decodedText);
+      processQrText(decodedText, foto);
     } catch {
-      setErrorMsg(
-        'Não consegui encontrar um QR code nítido nessa imagem. Tente outra foto mais de perto ou cole o link da SEFAZ.'
-      );
+      setErrorMsg('Não achei o QR code nessa foto. Você pode guardar só a foto ou tentar outra mais de perto.');
+      setSemChave({link: '', foto});
     } finally {
       try {
         fileScanner.clear();
@@ -235,9 +280,9 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
             </div>
             <div>
               <h2 id="qr-scanner-title" className="text-xl font-extrabold text-slate-900">
-                Ler QR code da nota
+                Guardar nota de compra
               </h2>
-              <p className="text-xs text-slate-600">Aponte para o QR do cupom ou envie uma foto</p>
+              <p className="text-xs text-slate-600">Leia o QR code do cupom ou envie uma foto</p>
             </div>
           </div>
           <button
@@ -256,6 +301,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
             type="button"
             onClick={() => {
               setErrorMsg('');
+              setSemChave(null);
               setMode('camera');
             }}
             className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-sm font-bold transition-colors ${
@@ -272,6 +318,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
             type="button"
             onClick={() => {
               setErrorMsg('');
+              setSemChave(null);
               setMode('gallery');
             }}
             className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-sm font-bold transition-colors ${
@@ -288,6 +335,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
             type="button"
             onClick={() => {
               setErrorMsg('');
+              setSemChave(null);
               setMode('manual');
             }}
             className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-sm font-bold transition-colors ${
@@ -308,6 +356,19 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
           >
             {errorMsg}
           </div>
+        )}
+
+        {semChave && (
+          <button
+            type="button"
+            onClick={guardarSemChave}
+            className="mt-3 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 py-2.5 text-base font-bold text-white hover:bg-emerald-700"
+          >
+            <Check className="h-5 w-5" aria-hidden="true" />
+            <span>
+              {semChave.link ? (semChave.foto ? 'Guardar o link e a foto' : 'Guardar este link') : 'Guardar só a foto'}
+            </span>
+          </button>
         )}
 
         <div className="mt-4">
@@ -341,10 +402,10 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
             <div className="rounded-2xl border-2 border-dashed border-violet-200 bg-violet-50/50 p-6 text-center">
               <ImagePlus className="mx-auto h-10 w-10 text-[#6D28D9]" aria-hidden="true" />
               <p className="mt-3 text-base font-bold text-slate-900">
-                Selecione a foto do cupom com QR code
+                Tire ou escolha a foto da nota
               </p>
               <p className="mt-1 text-sm text-slate-600">
-                O app lê o QR code da imagem direto no seu aparelho.
+                Se o QR code aparecer, o app guarda o link e a foto. Se não, guarda só a foto.
               </p>
               <button
                 type="button"
@@ -355,12 +416,12 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                 {processingFile ? (
                   <>
                     <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-                    <span>Lendo QR da foto...</span>
+                    <span>Lendo a foto...</span>
                   </>
                 ) : (
                   <>
                     <ImagePlus className="h-5 w-5" aria-hidden="true" />
-                    <span>Escolher foto da galeria</span>
+                    <span>Tirar ou escolher foto</span>
                   </>
                 )}
               </button>
@@ -402,7 +463,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
           accept="image/*"
           onChange={handleGalleryFile}
           className="sr-only"
-          aria-label="Selecionar imagem com QR code da nota"
+          aria-label="Tirar ou escolher foto da nota"
         />
         <div id={fileRegionId} className="hidden" aria-hidden="true" />
       </div>

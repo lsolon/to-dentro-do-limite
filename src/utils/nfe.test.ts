@@ -4,7 +4,10 @@ import {
   decodificarChave,
   extrairChave,
   extrairValorContingenciaQR,
+  gerarChaveInterna,
   gerarChaveValida,
+  isChaveInterna,
+  rotuloEmitente,
   validarChave,
 } from './nfe';
 
@@ -86,4 +89,29 @@ test('extrairValorContingenciaQR extracts value from offline contingency QR and 
 
   const qrContingencia = `https://www.nfce.fazenda.sp.gov.br/consulta?p=${CHAVE_SP_VALIDA}|2|1|15|189.90|616263|1|HASH`;
   assert.equal(extrairValorContingenciaQR(qrContingencia), 189.9);
+});
+
+test('extrairChave lê o QR antigo (chNFe=) e a chave no meio do link', () => {
+  assert.equal(
+    extrairChave(`https://www.sefaz.rs.gov.br/NFCE/NFCE-COM.aspx?chNFe=${CHAVE_SP_VALIDA}&nVersao=100&vNF=20.00`),
+    CHAVE_SP_VALIDA
+  );
+  assert.equal(extrairChave(`https://loja.example/nota/${CHAVE_RJ_VALIDA}`), CHAVE_RJ_VALIDA);
+  // 44 números que não são chave (dígito errado) e chave de 50 números da NFS-e não valem
+  const errada = CHAVE_SP_VALIDA.slice(0, 43) + String((Number(CHAVE_SP_VALIDA[43]) + 1) % 10);
+  assert.equal(extrairChave(`https://loja.example/nota/${errada}`), null);
+  assert.equal(extrairChave(`https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave=${'3'.repeat(50)}`), null);
+});
+
+test('chave interna tem 44 números, não se repete e nunca se confunde com nota real', () => {
+  const a = gerarChaveInterna(new Date(2027, 0, 5));
+  const b = gerarChaveInterna(new Date(2027, 0, 5));
+  assert.match(a, /^002701\d{38}$/);
+  assert.notEqual(a, b);
+  assert.equal(validarChave(a), true);
+  assert.ok(decodificarChave(a));
+  assert.equal(isChaveInterna(a), true);
+  assert.equal(isChaveInterna(CHAVE_SP_VALIDA), false);
+  assert.equal(rotuloEmitente(a, '00.000.000/0000-00'), 'Nota sem chave');
+  assert.equal(rotuloEmitente(CHAVE_SP_VALIDA, 'X', 'Loja'), 'Loja (X)');
 });
