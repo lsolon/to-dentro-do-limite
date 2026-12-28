@@ -46,6 +46,7 @@ const FAQ_ITEMS: FaqItem[] = [
       'Se você é nanoempreendedor, não. Até 31/12/2028 você não precisa de CNPJ nem de nota fiscal.',
       'Você continua trabalhando só com o seu CPF.',
       'A exceção é se você mesmo escolher entrar no regime regular. Aí passa a ter CNPJ, dar nota e pagar o imposto.',
+      'Se você não for nano (por exemplo, passou do limite ou tem profissão com conselho), a partir de 1º/1/2027 pode precisar do CNPJ de pessoa física e de dar nota. Veja o guia "Preciso de CNPJ?" da Receita.',
     ],
   },
   {
@@ -108,9 +109,11 @@ const FAQ_ITEMS: FaqItem[] = [
   {
     question: 'Para que guardar as notas das minhas compras?',
     answer: [
-      'Só ajuda se um dia você passar do limite e pagar o novo imposto.',
-      'Nesse caso, o imposto das compras do trabalho pode ser descontado.',
-      'Vale a nota que está no seu CPF. A foto ajuda a organizar, mas o que vale é a nota registrada na Secretaria da Fazenda (SEFAZ).',
+      'Ajuda de dois jeitos.',
+      'Imposto de Renda: se você recebe de pessoas e paga carnê-leão, os gastos do trabalho com nota ou recibo podem diminuir o imposto do mês (no Livro-Caixa). Transporte, combustível, gastos com carro, máquinas e móveis não entram nessa conta.',
+      'Novo imposto: se um dia você passar do limite e pagar CBS e IBS, o imposto das compras do trabalho pode ser descontado.',
+      'Guarde notas e recibos por pelo menos 5 anos. Vale a nota que está no seu CPF. A foto ajuda a organizar, mas o que vale é a nota registrada na Secretaria da Fazenda (SEFAZ).',
+      'Se você não paga carnê-leão e fica abaixo do limite, guardar não muda nada hoje. Na dúvida, pergunte a um contador.',
     ],
   },
   {
