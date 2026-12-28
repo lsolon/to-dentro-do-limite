@@ -32,7 +32,16 @@ import {SettingsView} from './components/SettingsView';
 import {SimulatorView} from './components/SimulatorView';
 import {getProfessionMeta} from './constants/professions';
 import {usePlano} from './contexts/PlanoContext';
-import {ehOrigemMotorista, lerOrigem, origemGuardada} from './utils/origem';
+import {
+  ehOrigemEscolha,
+  ehOrigemMotorista,
+  guardarOrigem,
+  lerOrigem,
+  origemDaCategoria,
+  origemGuardada,
+  profissaoDaOrigem,
+} from './utils/origem';
+import {EscolhaProfissaoPage} from './pro/EscolhaProfissaoPage';
 import {MotoristasLandingPage} from './pro/MotoristasLandingPage';
 import {ProLandingPage} from './pro/ProLandingPage';
 import {ProLoginView} from './pro/ProLoginView';
@@ -136,6 +145,28 @@ export const AppRouter: React.FC<AppRouterProps> = (props) => {
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const [upgradeFeatureLabel, setUpgradeFeatureLabel] = useState<string | undefined>(undefined);
   const [signingOut, setSigningOut] = useState(false);
+  const [origemDaEntrada, setOrigemDaEntrada] = useState(() =>
+    typeof window !== 'undefined' ? lerOrigem(window.location.search) : null
+  );
+
+  // O botão Voltar do navegador leva de volta à página de escolha (ou à anterior).
+  useEffect(() => {
+    const aoVoltar = () => {
+      guardarOrigem();
+      setOrigemDaEntrada(lerOrigem(window.location.search));
+    };
+    window.addEventListener('popstate', aoVoltar);
+    return () => window.removeEventListener('popstate', aoVoltar);
+  }, []);
+
+  /** Quem escolheu a profissão passa a valer com a origem da categoria (beleza-instagram…). */
+  const escolherCategoria = (categoria: string) => {
+    const origem = origemDaCategoria(categoria, origemDaEntrada);
+    window.history.pushState(null, '', `${window.location.pathname}?origem=${origem}`);
+    guardarOrigem();
+    setOrigemDaEntrada(origem);
+    window.scrollTo(0, 0);
+  };
 
   const handleHeaderSignOut = async () => {
     if (signingOut) return;
@@ -195,18 +226,16 @@ export const AppRouter: React.FC<AppRouterProps> = (props) => {
         />
       );
     }
-    const Landing = ehOrigemMotorista(lerOrigem(window.location.search))
-      ? MotoristasLandingPage
-      : ProLandingPage;
-    return (
-      <Landing
-        onGoToLogin={(tab = 'login') => {
-          setLoginInitialTab(tab);
-          setUnauthScreen('login');
-          window.scrollTo(0, 0);
-        }}
-      />
-    );
+    const irParaLogin = (tab: 'login' | 'signup' = 'login') => {
+      setLoginInitialTab(tab);
+      setUnauthScreen('login');
+      window.scrollTo(0, 0);
+    };
+    if (ehOrigemEscolha(origemDaEntrada)) {
+      return <EscolhaProfissaoPage onEscolher={escolherCategoria} onGoToLogin={irParaLogin} />;
+    }
+    const Landing = ehOrigemMotorista(origemDaEntrada) ? MotoristasLandingPage : ProLandingPage;
+    return <Landing onGoToLogin={irParaLogin} />;
   }
 
   if (props.passwordRecoveryMode) {
@@ -220,12 +249,13 @@ export const AppRouter: React.FC<AppRouterProps> = (props) => {
   }
 
   if (!props.data.profile.onboardingCompleted && !(props.isAdmin && props.activeTab === 'admin')) {
+    const profissaoDoAnuncio = profissaoDaOrigem(origemGuardada());
     return (
       <>
         <Onboarding
           initialProfile={
-            ehOrigemMotorista(origemGuardada())
-              ? {...props.data.profile, profession: 'motorista'}
+            profissaoDoAnuncio
+              ? {...props.data.profile, profession: profissaoDoAnuncio}
               : props.data.profile
           }
           referenceYear={props.data.settings.referenceYear}
