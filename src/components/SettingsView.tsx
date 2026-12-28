@@ -23,7 +23,7 @@ import {
 import {requestBrowserNotificationPermission} from '../services/notifications';
 import {exportBackupJSON, parseBackupJSON} from '../services/storage';
 import type {AppData, AppSettings, ProfessionId, RegimeOption, UserProfile} from '../types';
-import {getCbsIbsRateForYear, getActiveRegimesForProfile} from '../utils/calculations';
+import {getCbsIbsRateForYear, getActiveRegimesForProfile, getMeiDasForYear} from '../utils/calculations';
 import {formatBRL} from '../utils/format';
 import {usePlano} from '../contexts/PlanoContext';
 import {AdminPlanSegmentedControl} from './AdminPlanViewSwitcher';
@@ -634,14 +634,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <div>
             <label htmlFor="cfg-das" className="block text-sm font-bold text-slate-800">
-              Boleto mensal do MEI (DAS), em R$
+              Boleto mensal do MEI (DAS) em {settings.referenceYear}, em R$
             </label>
             <input
               id="cfg-das"
               type="number"
               min={0}
               step={0.01}
-              value={settings.meiDasMonthly}
+              value={getMeiDasForYear(settings, settings.referenceYear)}
               onChange={(e) => {
                 const v = Number(e.target.value);
                 if (Number.isFinite(v) && v >= 0) {
@@ -651,7 +651,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="mt-1.5 min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-lg font-bold text-slate-900 font-mono-nums"
             />
             <p className="mt-1 text-xs text-slate-500">
-              Em 2026: R$ 86,05 para quem presta serviço (R$ 81,05 de INSS + R$ 5,00 de ISS).
+              Para quem presta serviço: R$ 86,05 em 2026. Em 2027, cerca de R$ 94,15 (estimativa da
+              Receita, depende do salário mínimo).
             </p>
           </div>
         </div>

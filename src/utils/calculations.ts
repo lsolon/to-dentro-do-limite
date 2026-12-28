@@ -1,5 +1,6 @@
 import {
   DEFAULT_CBS_IBS_POR_ANO,
+  DEFAULT_DAS_POR_ANO,
   DEFAULT_IRPF_MENSAL,
   PAYMENT_METHODS,
 } from '../constants/professions';
@@ -69,6 +70,16 @@ export function getCbsIbsRateForYear(
   const earlier = years.filter((y) => y <= year);
   const chosen = earlier.length > 0 ? earlier[earlier.length - 1] : years[0];
   return DEFAULT_CBS_IBS_POR_ANO[String(chosen)];
+}
+
+/** Boleto do MEI no ano: se a pessoa nunca digitou outro valor, vale a tabela por ano. */
+export function getMeiDasForYear(settings: Pick<AppSettings, 'meiDasMonthly'>, year: number): number {
+  if (!Object.values(DEFAULT_DAS_POR_ANO).includes(settings.meiDasMonthly)) {
+    return Math.max(0, settings.meiDasMonthly);
+  }
+  const anos = Object.keys(DEFAULT_DAS_POR_ANO).map(Number).sort((a, b) => a - b);
+  const ano = anos.filter((a) => a <= year).pop() ?? anos[0];
+  return DEFAULT_DAS_POR_ANO[String(ano)];
 }
 
 const APP_PLATFORM_PATTERN =
@@ -326,7 +337,7 @@ export function calculateTaxSimulator(
   const fitsNano = !isOverLimit(nanoRevenue, nanoLimit, true);
   const fitsMEI = !isOverLimit(safeRevenue, meiLimit, false);
 
-  const meiDasAnnual = Math.max(0, settings.meiDasMonthly) * 12;
+  const meiDasAnnual = getMeiDasForYear(settings, settings.referenceYear) * 12;
   const meiEffectivePercent = safeRevenue > 0 ? (meiDasAnnual / safeRevenue) * 100 : 0;
 
   const rate = Math.max(0, getCbsIbsRateForYear(settings, settings.referenceYear)) / 100;

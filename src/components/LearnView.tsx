@@ -1,8 +1,10 @@
 import React from 'react';
 import {BookOpen, ExternalLink} from 'lucide-react';
+import type {AppData} from '../types';
 import {DEFAULT_LIMITES_MEI} from '../constants/professions';
 import {URL_GUIA_RECEITA_CNPJ_PF, URL_RECEITA_CNPJ_PF} from '../utils/elegibilidade';
 import {formatBRL} from '../utils/format';
+import {EntendaSeuCaso} from './EntendaSeuCaso';
 import {ShareAppButton} from './ShareAppButton';
 
 interface FaqItem {
@@ -86,7 +88,7 @@ const FAQ_ITEMS: FaqItem[] = [
     question: 'Vale a pena abrir MEI?',
     answer: [
       'Muitas vezes, sim. O MEI paga um boleto fixo por mês (o DAS).',
-      'Em 2026, para quem presta serviço, o DAS é de R$ 86,05 por mês.',
+      'Em 2026, para quem presta serviço, o DAS é de R$ 86,05 por mês. Em 2027, deve ficar em cerca de R$ 94,15.',
       'Esse boleto já inclui o INSS, que dá direito a aposentadoria e outros benefícios.',
       'Confira se a sua atividade é permitida no MEI e fale com um contador.',
     ],
@@ -102,8 +104,9 @@ const FAQ_ITEMS: FaqItem[] = [
     question: 'Ser nanoempreendedor me livra do Imposto de Renda?',
     answer: [
       'Não. O Imposto de Renda é outra conta.',
-      'Em 2026, quem ganha até R$ 5.000 por mês, somando tudo, não paga.',
-      'Se você recebe de pessoas e passa disso, pode ter que pagar todo mês pelo carnê-leão. Peça ajuda a um contador.',
+      'Quem ganha até R$ 5.000 por mês, somando tudo, não paga. De R$ 5.000 a R$ 7.350, paga com desconto.',
+      'Para motorista que leva passageiros, contam 60% do que recebe. Os outros 40% são considerados gastos.',
+      'Se você recebe de pessoas e passa disso, pode ter que pagar todo mês pelo carnê-leão. No ano seguinte, veja se precisa entregar a declaração anual. Peça ajuda a um contador.',
     ],
   },
   {
@@ -134,7 +137,9 @@ const FONTES: Array<{label: string; url: string}> = [
   {label: 'Lei Complementar 238/2026 (novo limite do MEI)', url: 'https://planalto.gov.br/ccivil_03/leis/lcp/lcp238.htm'},
 ];
 
-export const LearnView: React.FC = () => {
+export const LearnView: React.FC<{
+  data: Pick<AppData, 'profile' | 'settings' | 'receipts'>;
+}> = ({data}) => {
   return (
     <div className="space-y-6">
       <div>
@@ -145,6 +150,8 @@ export const LearnView: React.FC = () => {
           Respostas curtas sobre nanoempreendedor, MEI e os novos impostos.
         </p>
       </div>
+
+      <EntendaSeuCaso data={data} />
 
       <div className="grid gap-4 md:grid-cols-2">
         {FAQ_ITEMS.map((item, idx) => (

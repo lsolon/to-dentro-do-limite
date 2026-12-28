@@ -1,7 +1,7 @@
 import React, {useMemo, useState} from 'react';
 import {AlertCircle, CheckCircle2, Info} from 'lucide-react';
 import type {AnnualSummary, AppSettings, PurchaseInvoice} from '../types';
-import {calculateTaxSimulator, getCbsIbsRateForYear} from '../utils/calculations';
+import {calculateTaxSimulator, getCbsIbsRateForYear, getMeiDasForYear} from '../utils/calculations';
 import {formatBRL, formatPercentBR} from '../utils/format';
 
 interface SimulatorViewProps {
@@ -253,7 +253,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
 
             <div className="mt-5 rounded-2xl bg-white p-4 ring-1 ring-slate-200/70">
               <p className="text-sm font-medium text-slate-600">
-                Boleto do MEI (DAS): {formatBRL(settings.meiDasMonthly)} por mês
+                Boleto do MEI (DAS): {formatBRL(getMeiDasForYear(settings, year))} por mês
               </p>
               <p className="mt-1 text-2xl font-extrabold text-slate-900 font-mono-nums">
                 {formatBRL(sim.meiDasAnnual)}/ano

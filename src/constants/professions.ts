@@ -143,6 +143,16 @@ export const DEFAULT_CBS_IBS_POR_ANO: Record<string, number> = {
   '2028': 10.5,
 };
 
+/**
+ * Boleto mensal do MEI (DAS) de quem presta serviço, por ano.
+ * 2027: valor usado no simulador da Receita Federal (R$ 87,15 de INSS + R$ 1 de ICMS + R$ 1 de
+ * CBS/IBS + R$ 5 de ISS). Depende do salário mínimo — revisar quando sair o valor oficial.
+ */
+export const DEFAULT_DAS_POR_ANO: Record<string, number> = {
+  '2026': 86.05,
+  '2027': 94.15,
+};
+
 /** Valores antigos que vinham como padrão e devem ser trocados ao carregar os ajustes salvos. */
 export const LEGACY_DEFAULTS = {
   cbsIbsRatePercent: 26.5,

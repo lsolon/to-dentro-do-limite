@@ -394,7 +394,7 @@ export const ProShell: React.FC<ProShellProps> = ({
             />
           )}
 
-          {activeTab === 'aprenda' && <LearnView />}
+          {activeTab === 'aprenda' && <LearnView data={data} />}
 
           {activeTab === 'admin' && isAdmin && (
             <AdminView onAccessDenied={onAdminAccessDenied} onPlanChanged={onPlanChanged} />

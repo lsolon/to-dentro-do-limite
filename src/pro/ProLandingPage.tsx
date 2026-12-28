@@ -140,11 +140,10 @@ export const ProLandingPage: React.FC<ProLandingPageProps> = ({onGoToLogin}) => 
                       aria-hidden="true"
                     />
                   </div>
-                  <div className="mt-2 flex items-center justify-between text-xs text-[var(--pro-text-muted)] tabular-nums">
-                    <span>0%</span>
-                    <span>70% atenção</span>
-                    <span>90% alerta</span>
-                    <span>100%</span>
+                  <div className="relative mt-2 h-4 text-xs text-[var(--pro-text-muted)] tabular-nums">
+                    <span className="absolute left-0">0%</span>
+                    <span className="absolute -translate-x-1/2" style={{left: '70%'}}>70%</span>
+                    <span className="absolute -translate-x-1/2" style={{left: '90%'}}>90%</span>
                   </div>
                 </div>
               </div>

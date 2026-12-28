@@ -459,7 +459,7 @@ export const AppRouter: React.FC<AppRouterProps> = (props) => {
             />
           )}
 
-          {props.activeTab === 'aprenda' && <LearnView />}
+          {props.activeTab === 'aprenda' && <LearnView data={props.data} />}
 
           {props.activeTab === 'admin' && props.isAdmin && (
             <AdminView

@@ -117,11 +117,10 @@ export const ThermometerCard: React.FC<ThermometerCardProps> = ({summary}) => {
           />
         </div>
 
-        <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-slate-500">
-          <span>R$ 0</span>
-          <span>70% atenção</span>
-          <span>90% alerta</span>
-          <span className="text-right">100%</span>
+        <div className="relative mt-1.5 h-4 text-xs text-slate-500">
+          <span className="absolute left-0">R$ 0</span>
+          <span className="absolute -translate-x-1/2" style={{left: '70%'}}>70%</span>
+          <span className="absolute -translate-x-1/2" style={{left: '90%'}}>90%</span>
         </div>
       </div>
 
