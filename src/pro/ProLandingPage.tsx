@@ -171,11 +171,11 @@ export const ProLandingPage: React.FC<ProLandingPageProps> = ({onGoToLogin}) => 
                 <ProIcon name="speed" className="text-[24px]" />
               </div>
               <h3 className="font-pro-display mt-4 text-xl font-bold text-[var(--pro-text)]">
-                Notificações antes de chegar ao teto
+                Seu ritmo mês a mês
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-[var(--pro-text-muted)] sm:text-base">
-                Acompanhe quanto entrou por mês, veja seu ritmo dos últimos 3 meses e receba
-                notificações no navegador antes de chegar perto do teto do ano.
+                Acompanhe quanto entrou por mês e veja seu ritmo dos últimos 3 meses para saber
+                quando você chega perto do teto do ano.
               </p>
             </article>
 
@@ -305,10 +305,6 @@ export const ProLandingPage: React.FC<ProLandingPageProps> = ({onGoToLogin}) => 
                   <li className="flex items-center gap-2">
                     <ProIcon name="check" className="text-[18px] text-[#6D28D9]" />
                     <span>Exportação para o contador (CSV e PDF)</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <ProIcon name="check" className="text-[18px] text-[#6D28D9]" />
-                    <span>Notificações do navegador em 70%, 90% e 100% do limite</span>
                   </li>
                   <li className="flex items-center gap-2">
                     <ProIcon name="check" className="text-[18px] text-[#6D28D9]" />

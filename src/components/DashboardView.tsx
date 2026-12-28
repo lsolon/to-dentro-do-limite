@@ -91,7 +91,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             className="flex flex-1 items-center gap-2.5 text-left text-sm font-semibold text-slate-800 hover:text-[#5B21B6]"
           >
             <Crown className="h-4 w-4 shrink-0 text-[#6D28D9]" aria-hidden="true" />
-            <span>Conheça o Pro: relatórios para o contador e avisos no navegador</span>
+            <span>Conheça o Pro: relatórios para o contador e simulador do limite</span>
           </button>
 
           <div className="flex items-center gap-1.5">

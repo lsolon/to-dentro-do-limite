@@ -13,7 +13,6 @@ interface ProUpgradeModalProps {
 const PRO_INCLUDES = [
   'Relatórios completos e detalhamento por competência',
   'Exportação para o contador em CSV e PDF',
-  'Notificações do navegador ao chegar em 70%, 90% e 100% do limite',
   'Simulador "E se eu passar do limite?"',
 ];
 

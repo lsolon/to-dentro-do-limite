@@ -5,7 +5,6 @@ import {
   CloudUpload,
   Download,
   Loader2,
-  Lock,
   LogOut,
   Moon,
   Plus,
@@ -37,8 +36,6 @@ interface SettingsViewProps {
   pendingSyncCount?: number;
   hasLegacyLocalData?: boolean;
   variant?: 'free' | 'pro';
-  isPro?: boolean;
-  onRequestProUpgrade?: (featureLabel: string) => void;
   darkMode?: boolean;
   onToggleDarkMode?: () => void;
   onUpdateProfile: (profile: UserProfile) => void;
@@ -56,8 +53,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   pendingSyncCount = 0,
   hasLegacyLocalData = false,
   variant = 'free',
-  isPro = true,
-  onRequestProUpgrade,
   darkMode = false,
   onToggleDarkMode,
   onUpdateProfile,
@@ -667,54 +662,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <h2 className="text-lg font-extrabold text-slate-900">Alertas e aplicativo no celular</h2>
 
         <div className="mt-4 space-y-3">
-          {!isPro && onRequestProUpgrade ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#FAF9FC] p-4">
+            <div className="flex items-start gap-3">
+              <Bell className="mt-0.5 h-5 w-5 text-[#6D28D9]" aria-hidden="true" />
+              <div>
+                <p className="text-base font-bold text-slate-900">Notificações do navegador</p>
+                <p className="text-sm text-slate-600">
+                  Avisa ao atingir 70%, 90% e 100% do limite e lembra uma vez por mês.
+                </p>
+              </div>
+            </div>
             <button
               type="button"
-              onClick={() =>
-                onRequestProUpgrade('Notificações do navegador (avisos de 70%, 90% e 100%)')
-              }
-              className="flex w-full flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DDD6FE] bg-white p-4 text-left hover:bg-violet-50/50"
+              role="switch"
+              aria-checked={settings.notificationsEnabled}
+              onClick={handleToggleNotifications}
+              className={`min-h-[44px] min-w-[96px] rounded-xl px-4 text-sm font-bold ${
+                settings.notificationsEnabled
+                  ? 'bg-[#6D28D9] text-white'
+                  : 'border border-slate-300 bg-white text-slate-700'
+              }`}
             >
-              <div className="flex items-start gap-3">
-                <Bell className="mt-0.5 h-5 w-5 shrink-0 text-[#6D28D9]" aria-hidden="true" />
-                <div>
-                  <p className="text-base font-bold text-slate-900">Notificações do navegador</p>
-                  <p className="text-sm text-slate-600">
-                    Avisa ao atingir 70%, 90% e 100% do limite e lembra uma vez por mês.
-                  </p>
-                </div>
-              </div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-[#6D28D9]">
-                <Lock className="h-3 w-3" aria-hidden="true" />
-                <span>Pro</span>
-              </span>
+              {settings.notificationsEnabled ? 'Ativado' : 'Ativar'}
             </button>
-          ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#FAF9FC] p-4">
-              <div className="flex items-start gap-3">
-                <Bell className="mt-0.5 h-5 w-5 text-[#6D28D9]" aria-hidden="true" />
-                <div>
-                  <p className="text-base font-bold text-slate-900">Notificações do navegador</p>
-                  <p className="text-sm text-slate-600">
-                    Avisa ao atingir 70%, 90% e 100% do limite e lembra uma vez por mês.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={settings.notificationsEnabled}
-                onClick={handleToggleNotifications}
-                className={`min-h-[44px] min-w-[96px] rounded-xl px-4 text-sm font-bold ${
-                  settings.notificationsEnabled
-                    ? 'bg-[#6D28D9] text-white'
-                    : 'border border-slate-300 bg-white text-slate-700'
-                }`}
-              >
-                {settings.notificationsEnabled ? 'Ativado' : 'Ativar'}
-              </button>
-            </div>
-          )}
+          </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#FAF9FC] p-4">
             <div>
